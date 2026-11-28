@@ -736,20 +736,20 @@ def chat_stream():
     persona  = body.get("persona", "coach")
     if not messages or messages[-1].get("role") != "user":
         return jsonify({"error": "no user message"}), 400
-    try:
-        context, meta = _context_with_meta()
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
     def generate():
         try:
+            # Built inside the stream so the chat shows this step right away;
+            # it can take seconds (Garmin poll, plan + knowledge base reads).
+            yield f"data: {json.dumps({'status': 'Reading your training data', 'id': 'ctx'})}\n\n"
+            context, meta = _context_with_meta()
             yield from ai_chat_stream(
                 messages, context=context, persona=persona, meta=meta,
                 on_plan_updated=_invalidate_context_cache,
                 on_goal_updated=_invalidate_context_cache,
             )
         except Exception as e:
-            import json
+            logging.exception("chat stream failed: %s", e)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return Response(

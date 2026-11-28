@@ -194,10 +194,127 @@ function makeTitle(text) {
 function appendMsg(role, text) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
-  div.textContent = text;
+  if (role === "user" || role === "assistant") {
+    // Text lives in its own span so the copy button isn't part of it.
+    const body = document.createElement("span");
+    body.className = "msg-text";
+    body.textContent = text;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "msg-copy";
+    copy.title = "Copy text";
+    copy.textContent = "⧉";
+    copy.addEventListener("click", () => copyText(body.textContent, copy));
+    div.append(body, copy);
+  } else {
+    div.textContent = text;
+  }
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
+}
+
+function setMsgText(msgEl, text) {
+  (msgEl.querySelector(".msg-text") || msgEl).textContent = text;
+}
+
+// Plain-text copy (no bubble styling). Falls back to a hidden textarea where
+// the async clipboard API is unavailable (older iOS, non-HTTPS).
+async function copyText(text, btn) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+  }
+  if (btn) {
+    const prev = btn.textContent;
+    btn.textContent = ok ? "✓" : "✕";
+    setTimeout(() => { btn.textContent = prev; }, 1200);
+  }
+}
+
+// Live progress for one coach turn: a list of steps streamed by the server
+// ({status, id} events) plus an elapsed timer. Collapses to "Thought for Ns"
+// when the reply is done.
+function createProgress(label) {
+  const el = document.createElement("div");
+  el.className = "msg thinking progress";
+  const head = document.createElement("div");
+  head.className = "progress-head";
+  const list = document.createElement("div");
+  list.className = "progress-steps";
+  el.append(head, list);
+  messagesEl.appendChild(el);
+
+  const started = Date.now();
+  const steps = new Map();  // id -> element
+  let current = null;
+  const secs = () => Math.round((Date.now() - started) / 1000);
+  const tick = () => { head.textContent = `${label} is working… ${secs()}s`; };
+  tick();
+  const timer = setInterval(tick, 1000);
+
+  return {
+    el,
+    step(text, id) {
+      const key = id || text;
+      let row = steps.get(key);
+      if (!row) {
+        if (current) current.classList.replace("active", "done");
+        row = document.createElement("div");
+        row.className = "progress-step active";
+        steps.set(key, row);
+        list.appendChild(row);
+        current = row;
+      }
+      row.textContent = text;
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    },
+    // Keep the reply below the steps even when tokens arrive between steps.
+    placeAfter(node) { el.after(node); },
+    finish() {
+      clearInterval(timer);
+      if (current) current.classList.replace("active", "done");
+      el.classList.add("finished");
+      head.textContent = `Thought for ${secs()}s · ${steps.size} step${steps.size === 1 ? "" : "s"}`;
+      head.onclick = () => el.classList.toggle("expanded");
+    },
+    remove() { clearInterval(timer); el.remove(); },
+  };
+}
+
+// Failed turn: say what happened and offer Retry (same message, no retyping)
+// and Edit (puts the text back in the box).
+function showTurnError(message, text, retry) {
+  const div = document.createElement("div");
+  div.className = "msg system turn-error";
+  const msg = document.createElement("span");
+  msg.textContent = message;
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.textContent = "↻ Retry";
+  retryBtn.addEventListener("click", () => { div.remove(); retry(); });
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.textContent = "✎ Edit";
+  editBtn.addEventListener("click", () => {
+    inputEl.value = text;
+    inputEl.dispatchEvent(new Event("input"));
+    inputEl.focus();
+  });
+  div.append(msg, retryBtn, editBtn);
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 function openSidebar()  { chatSidebar.classList.add("open");    sidebarOverlay.classList.add("visible"); }
@@ -330,22 +447,17 @@ btnNewChat.addEventListener("click", newChat);
 
 async function sendMessage() {
   const text = inputEl.value.trim();
-  if (!text) return;
+  if (!text || sendBtn.disabled) return;
   inputEl.value = "";
   inputEl.style.height = "auto";
-  sendBtn.disabled = true;
 
   // Ensure we have an active session
-  let sessionId  = currentSessionId;
-  let sessionMeta = _sessions.find(s => s.id === sessionId);
-  const isNew    = !sessionMeta;
-  const now      = new Date().toISOString();
-
-  if (isNew) {
-    sessionId = Date.now().toString();
-    currentSessionId = sessionId;
+  let sessionMeta = _sessions.find(s => s.id === currentSessionId);
+  if (!sessionMeta) {
+    const now = new Date().toISOString();
+    currentSessionId = Date.now().toString();
     sessionMeta = {
-      id:            sessionId,
+      id:            currentSessionId,
       title:         makeTitle(text),
       created_at:    now,
       updated_at:    now,
@@ -355,10 +467,28 @@ async function sendMessage() {
     _sessions.unshift(sessionMeta);
   }
 
+  appendMsg("user", text);
+  await runTurn(sessionMeta, text);
+}
+
+// One request/response round. On failure the user's message stays on screen
+// but out of the history, and the error offers Retry, which calls this again.
+async function runTurn(sessionMeta, text) {
+  const sessionId = sessionMeta.id;
+  sendBtn.disabled = true;
   const messages = [..._currentMessages, { role: "user", content: text }];
   _currentMessages = messages;
-  appendMsg("user", text);
-  const thinking = appendMsg("thinking", `${PERSONA_LABELS[currentPersona]} is thinking…`);
+  const progress = createProgress(PERSONA_LABELS[currentPersona]);
+  let assistantBubble = null;
+
+  const fail = (message) => {
+    progress.remove();
+    if (assistantBubble) assistantBubble.remove();  // drop a half-written reply
+    _currentMessages = messages.slice(0, -1);
+    if (currentSessionId === sessionId) {
+      showTurnError(message, text, () => runTurn(sessionMeta, text));
+    }
+  };
 
   try {
     const res = await fetch("/api/chat/stream", {
@@ -369,9 +499,7 @@ async function sendMessage() {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({ error: res.statusText }));
-      thinking.remove();
-      _currentMessages = messages.slice(0, -1);
-      appendMsg("system", `Error: ${data.error}`);
+      fail(`Error: ${data.error}`);
       return;
     }
 
@@ -380,7 +508,7 @@ async function sendMessage() {
     let fullReply    = "";
     let planUpdated  = false;
     let fuelUpdated  = false;
-    let assistantBubble = null;
+    let finished     = false;
     let sseBuffer    = "";
 
     while (true) {
@@ -393,28 +521,29 @@ async function sendMessage() {
 
       for (const part of parts) {
         for (const line of part.split("\n")) {
-          if (!line.startsWith("data: ")) continue;
+          if (!line.startsWith("data: ")) continue;  // also skips ": keepalive"
           let evt;
           try { evt = JSON.parse(line.slice(6)); } catch { continue; }
 
           if (evt.error) {
-            thinking.remove();
-            _currentMessages = messages.slice(0, -1);
-            appendMsg("system", `Error: ${evt.error}`);
+            fail(`Error: ${evt.error}`);
             return;
           }
 
+          if (evt.status) progress.step(evt.status, evt.id);
+
           if (evt.token !== undefined) {
             if (!assistantBubble) {
-              thinking.remove();
               assistantBubble = appendMsg("assistant", "");
+              progress.placeAfter(assistantBubble);
             }
             fullReply += evt.token;
-            assistantBubble.textContent = fullReply;
+            setMsgText(assistantBubble, fullReply);
             messagesEl.scrollTop = messagesEl.scrollHeight;
           }
 
           if (evt.done) {
+            finished    = true;
             planUpdated = evt.plan_updated;
             fuelUpdated = evt.fuel_updated;
           }
@@ -422,8 +551,14 @@ async function sendMessage() {
       }
     }
 
+    if (!finished) {
+      // The stream closed without its final event: the connection dropped.
+      fail("Connection lost before the coach finished. Your message is kept. Tap Retry to send it again.");
+      return;
+    }
+
+    progress.finish();
     if (!assistantBubble) {
-      thinking.remove();
       assistantBubble = appendMsg("assistant", fullReply || "(no response)");
     }
 
@@ -463,9 +598,7 @@ async function sendMessage() {
       }
     }
   } catch (e) {
-    thinking.remove();
-    _currentMessages = messages.slice(0, -1);
-    appendMsg("system", `Network error: ${e.message}`);
+    fail(`Connection lost (${e.message}). Your message is kept. Tap Retry to send it again.`);
   } finally {
     renderSessionList();
     sendBtn.disabled = false;
