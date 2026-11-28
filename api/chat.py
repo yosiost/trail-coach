@@ -934,6 +934,45 @@ def chat(messages: list[dict], context: str | None = None, persona: str = "coach
                 "goal_updated": goal_updated, "fuel_updated": fuel_updated}
 
 
+# ── Progress steps shown while the coach works ──────────────────────────────
+# Streamed as {"status": "..."} events so the chat can show what is happening
+# instead of a bare "thinking…". Labels are plain English UI text.
+# name -> (label shown when the model picks the tool, detailed label once its
+# arguments are known, or None when the first label says it all)
+_TOOL_STEPS = {
+    "get_week_data":            ("Checking a week of your plan", "Checking the week of {week_start}"),
+    "get_activity_laps":        ("Analyzing an activity", "Analyzing activity {activity_id}"),
+    "update_training_plan":     ("Updating your plan", None),
+    "set_training_block":       ("Writing a training block", "Writing a training block from {start_date}"),
+    "save_coach_note":          ("Saving a note", None),
+    "get_athlete_references":   ("Looking up your profile", None),
+    "update_athlete_reference": ("Updating your profile", None),
+    "get_race_fuel_plan":       ("Reading the race fuel plan", None),
+    "update_race_fuel_plan":    ("Updating the race fuel plan", None),
+    "get_goal":                 ("Checking your goal", None),
+    "update_goal":              ("Updating your goal", None),
+    "save_race_prediction":     ("Saving a race prediction", None),
+    "get_prediction_history":   ("Reviewing past predictions", None),
+}
+_KEEPALIVE_S = 10  # SSE comment when nothing else was sent for this long
+
+
+def _tool_step(name: str | None) -> str:
+    return _TOOL_STEPS.get(name or "", (f"Running {name}" if name else "Working", None))[0]
+
+
+def _tool_step_detail(name: str | None, args: dict) -> str | None:
+    detail = _TOOL_STEPS.get(name or "", (None, None))[1]
+    try:
+        return detail.format(**args) if detail else None
+    except (KeyError, IndexError, ValueError):
+        return None
+
+
+def _sse(obj: dict) -> str:
+    return f"data: {json.dumps(obj)}\n\n"
+
+
 def chat_stream(
     messages: list[dict], context: str | None = None, persona: str = "coach",
     on_plan_updated=None, on_goal_updated=None, meta: dict | None = None,
@@ -950,12 +989,21 @@ def chat_stream(
     while True:
         rnd: dict = {"tools": []}
         trace["rounds"].append(rnd)
+        n = len(trace["rounds"])
+        yield _sse({"status": "Thinking" if n == 1 else "Thinking about the results", "id": f"r{n}"})
         t = time.perf_counter()
+        last_sent = time.monotonic()
         stream = llm.completion(convo, tools, max_tokens=16384, stream=True)
         content_parts: list[str] = []
         slots: dict[int, dict] = {}  # tool-call index -> accumulating {id, name, args}
 
         for chunk in stream:
+            if time.monotonic() - last_sent > _KEEPALIVE_S:
+                # Tool arguments (e.g. a whole training block) can stream for a
+                # while with nothing shown; keep proxies and the browser from
+                # treating the connection as idle.
+                yield ": keepalive\n\n"
+                last_sent = time.monotonic()
             if "ttft_ms" not in rnd:
                 rnd["ttft_ms"] = round((time.perf_counter() - t) * 1000)
             usage = _usage(chunk)
@@ -967,15 +1015,20 @@ def chat_stream(
             text = getattr(delta, "content", None)
             if text:
                 content_parts.append(text)
-                yield f"data: {json.dumps({'token': text})}\n\n"
+                yield _sse({"token": text})
+                last_sent = time.monotonic()
             for tcd in (getattr(delta, "tool_calls", None) or []):
                 slot = slots.setdefault(tcd.index, {"id": None, "name": None, "args": ""})
                 if tcd.id:
                     slot["id"] = tcd.id
                 fn = getattr(tcd, "function", None)
                 if fn:
-                    if fn.name:
+                    if fn.name and not slot["name"]:
                         slot["name"] = fn.name
+                        # Announce as soon as the model picks a tool: writing its
+                        # arguments can take longer than running it.
+                        yield _sse({"status": _tool_step(fn.name), "id": f"r{n}t{tcd.index}"})
+                        last_sent = time.monotonic()
                     if fn.arguments:
                         slot["args"] += fn.arguments
 
@@ -995,7 +1048,10 @@ def chat_stream(
                     for s in ordered
                 ],
             })
-            for s in ordered:
+            for idx, s in zip(sorted(slots), ordered):
+                detail = _tool_step_detail(s["name"], _parse_args(s["args"]))
+                if detail:  # same step, now with its arguments
+                    yield _sse({"status": detail, "id": f"r{n}t{idx}"})
                 result, flags = _traced_dispatch(rnd, s["name"], s["args"])
                 if flags.get("plan_updated"):
                     plan_updated = True
@@ -1013,4 +1069,4 @@ def chat_stream(
         break
 
     _finish_trace(trace, "".join(content_parts))
-    yield f"data: {json.dumps({'done': True, 'plan_updated': plan_updated, 'goal_updated': goal_updated, 'fuel_updated': fuel_updated})}\n\n"
+    yield _sse({"done": True, "plan_updated": plan_updated, "goal_updated": goal_updated, "fuel_updated": fuel_updated})

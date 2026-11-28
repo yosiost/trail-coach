@@ -287,6 +287,41 @@ html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "SF P
 .msg.system { align-self: center; color: var(--muted); font-size: 12px; background: none; }
 .msg.thinking { align-self: flex-start; color: var(--muted); font-style: italic; font-size: 12px; background: none; }
 
+/* Copy button on user/assistant bubbles */
+.msg.user, .msg.assistant { position: relative; margin-bottom: 6px; }
+.msg .msg-copy {
+  position: absolute; bottom: -10px; width: 24px; height: 22px; padding: 0;
+  font-size: 12px; line-height: 20px; cursor: pointer; border-radius: 6px;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+  opacity: 0; transition: opacity .15s;
+}
+.msg.user .msg-copy { left: -12px; }
+.msg.assistant .msg-copy { right: -12px; }
+.msg:hover .msg-copy, .msg .msg-copy:focus { opacity: 1; }
+@media (hover: none) { .msg .msg-copy { opacity: .8; } }  /* touch: always visible */
+
+/* Live progress steps while the coach works */
+.msg.progress { font-style: normal; max-width: 88%; padding: 4px 2px; }
+.progress-head { font-style: italic; }
+.progress-steps { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.progress-step { padding-left: 18px; position: relative; font-size: 12px; }
+.progress-step::before { position: absolute; left: 0; }
+.progress-step.done::before { content: "✓"; color: var(--done); }
+.progress-step.active::before { content: "●"; color: var(--accent); animation: step-pulse 1s ease-in-out infinite; }
+@keyframes step-pulse { 50% { opacity: .3; } }
+.msg.progress.finished .progress-head { cursor: pointer; }
+.msg.progress.finished .progress-head::after { content: " ▸"; }
+.msg.progress.finished.expanded .progress-head::after { content: " ▾"; }
+.msg.progress.finished:not(.expanded) .progress-steps { display: none; }
+
+/* Failed turn: message + Retry / Edit */
+.msg.turn-error { color: var(--missed); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: center; }
+.msg.turn-error button {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+.msg.turn-error button:hover { border-color: var(--accent); color: var(--accent); }
+
 #chat-input-area {
   padding: 10px 12px;
   padding-bottom: calc(10px + var(--safe-bot));

@@ -52,3 +52,29 @@ def test_debug_endpoint_previews_before_first_turn(monkeypatch):
     assert d["preview"] is True
     assert "trail-running coach" in d["system"]
     assert d["context"].startswith("## Live training data")
+
+
+def test_stream_emits_progress_steps(fake_llm):
+    import json as _json
+    events = [_json.loads(line[6:]) for chunk in chat.chat_stream([{"role": "user", "content": "hey"}])
+              for line in chunk.split("\n") if line.startswith("data: ")]
+    steps = [(e["id"], e["status"]) for e in events if "status" in e]
+    assert steps == [("r1", "Thinking"), ("r1t0", "Checking your goal"),
+                     ("r2", "Thinking about the results")]
+    assert events[-1]["done"] is True
+
+
+def test_tool_step_detail_uses_args_and_tolerates_missing():
+    assert chat._tool_step_detail("get_week_data", {"week_start": "2026-11-22"}) == "Checking the week of 2026-11-22"
+    assert chat._tool_step_detail("get_week_data", {}) is None
+    assert chat._tool_step("mystery_tool") == "Running mystery_tool"
+
+
+def test_stream_route_reports_context_step_first(monkeypatch):
+    import server
+    monkeypatch.setattr(server, "ai_chat_stream", lambda *a, **k: iter(['data: {"done": true}\n\n']))
+    server.app.config.update(TESTING=True)
+    c = server.app.test_client()
+    c.post("/login", data={"password": "testpw"})
+    body = c.post("/api/chat/stream", json={"messages": [{"role": "user", "content": "hi"}]}).get_data(as_text=True)
+    assert body.index('"Reading your training data"') < body.index('"done": true')
