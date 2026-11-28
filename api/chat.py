@@ -762,6 +762,20 @@ def _windowed(messages: list[dict], limit: int | None = None) -> list[dict]:
     return trimmed
 
 
+# Shared by every persona. The chat renders replies as plain text (no
+# Markdown), and Markdown symbols are especially garbled in right-to-left
+# text, so formatting is constrained here too.
+_LANGUAGE_AND_FORMAT = """## Language
+Reply in the language the athlete writes in. If they write Hebrew, write as a native Israeli coach talks: natural, fluent, everyday modern Hebrew, not English translated word for word. Think in Hebrew, don't translate.
+- Use the terms Israeli runners actually use: ריצה קלה, ריצה ארוכה, אינטרוולים, טמפו, עליות, ירידות, טיפוס מצטבר, נפח שבועי, דופק, אזור דופק 2, התאוששות, טייפר (הורדת עומס לפני המרוץ), תזונה במאמץ, ג'ל, תחנת הזנה.
+- Address the athlete directly, in second person, the way a coach talks to someone they train.
+- Keep numbers, units (km, m, min, bpm, g/hr), zone labels (Z1–Z5), dates and the plan's session names exactly as they appear in the data.
+- Short, clear sentences. No literal English idioms or English word order.
+
+## Formatting
+The chat shows plain text: Markdown is NOT rendered. Never use **bold**, # headings, tables or code blocks. For structure, use short lines, line breaks, and simple "- " bullets or "1." numbering."""
+
+
 def build_system(persona: str, context: str | None) -> tuple[str, str | None]:
     """Return (base_prompt, live_context) for the chosen persona."""
     base = PERSONAS.get(persona, SYSTEM_PROMPT)
@@ -769,6 +783,7 @@ def build_system(persona: str, context: str | None) -> tuple[str, str | None]:
     course_profile = _format_course_profile()  # read live so onboarding edits apply without a restart
     if course_profile:
         base = base + "\n\n" + course_profile
+    base = base + "\n\n" + _LANGUAGE_AND_FORMAT
     ctx = ("## Live training data (as of this conversation)\n\n" + context) if context else None
     return base, ctx
 

@@ -33,3 +33,10 @@ def test_windowed_drops_leading_orphaned_assistant():
     assert len(out) == 3
     assert out[0]["role"] == "user"
     assert out == msgs[-3:]
+
+
+def test_every_persona_gets_language_and_plain_text_rules():
+    from api import chat
+    for persona in chat.PERSONAS:
+        base, _ = chat.build_system(persona, None)
+        assert "## Language" in base and "Markdown is NOT rendered" in base, persona
