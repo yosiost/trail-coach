@@ -426,11 +426,11 @@ def _handle_get_week_data(week_start_str: str) -> str:
         for r in week["rows"]:
             planned = f"{r['planned_km']}km {r['planned_vert']}m↑ {r['planned_zone']}"
             actual = ""
-            if r["actual"]:
-                a = r["actual"]
+            for a in r.get("actuals") or ([r["actual"]] if r.get("actual") else []):
                 sid = f" [activity_id:{a['id']}]" if a.get("id") else ""
-                actual = (
-                    f" → actual: {a['distance_km']}km {a['elev_gain_m']}m↑ "
+                extra = "" if a.get("counts", True) else " (extra, not this session)"
+                actual += (
+                    f" → actual {a.get('label', 'Activity')}{extra}: {a['distance_km']}km {a['elev_gain_m']}m↑ "
                     f"{a['duration_min']}min avg {a['avg_hr']}bpm ({a['zone']}){sid}"
                 )
             lines.append(f"  {r['day']} [{r['status'].upper()}] {r['session']} | {planned}{actual}")

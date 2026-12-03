@@ -492,6 +492,9 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 }
 .detail-actual { font-size: 12px; color: var(--done); }
 .detail-actual.missed { color: var(--missed); }
+.detail-actual.extra { color: var(--muted, #888); }
+.act-type { font-weight: 600; }
+.act-type.extra { font-weight: 400; opacity: 0.7; }
 
 /* Plan filter */
 #plan-filter {

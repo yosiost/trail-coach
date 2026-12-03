@@ -725,6 +725,18 @@ const SOURCE_LINKS = {
   strava: { label: "Strava", color: "#fc4c02", url: id => `https://www.strava.com/activities/${id}` },
 };
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Sport name before an actual; extras (not this session's sport) are dimmed.
+function activityLabel(a) {
+  if (!a.label) return "";
+  const cls = a.counts === false ? "act-type extra" : "act-type";
+  const tip = a.counts === false ? ` title="Extra activity: doesn't complete this session"` : "";
+  return `<span class="${cls}"${tip}>${escapeHtml(a.label)}</span> · `;
+}
+
 function activityLink(id) {
   const src = SOURCE_LINKS[lastWeekData && lastWeekData.source];
   if (!id || !src) return "";
@@ -758,7 +770,7 @@ function renderWeek(data) {
     const actuals = row.actuals || (row.actual ? [row.actual] : []);
     if (actuals.length > 0) {
       actual = actuals.map(a => {
-        let s = `${a.distance_km} km · ${a.duration_min} min`;
+        let s = `${activityLabel(a)}${a.distance_km} km · ${a.duration_min} min`;
         if (a.elev_gain_m) s += ` · ${a.elev_gain_m}m↑`;
         s += activityLink(a.id);
         return s;
@@ -799,7 +811,8 @@ function renderDetail(data) {
         const parts = [`${a.distance_km} km`, `${a.duration_min} min`];
         if (a.elev_gain_m) parts.push(`${a.elev_gain_m}m↑`);
         if (a.avg_hr) parts.push(`${a.avg_hr} bpm (${a.zone})`);
-        return `<div class="detail-actual">✅ ${parts.join(" · ")}${activityLink(a.id)}</div>`;
+        const extra = a.counts === false;
+        return `<div class="detail-actual${extra ? " extra" : ""}" title="${extra ? "Extra activity: doesn't complete this session" : ""}">${extra ? "➕" : "✅"} ${activityLabel(a)}${parts.join(" · ")}${activityLink(a.id)}</div>`;
       }).join("");
     } else if (row.status === "missed") {
       actualHtml = `<div class="detail-actual missed">❌ Missed</div>`;

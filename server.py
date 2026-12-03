@@ -644,7 +644,9 @@ def build_context() -> str:
             actuals_str = ""
             for a in r.get("actuals", [r["actual"]] if r.get("actual") else []):
                 sid = f" [activity_id:{a['id']}]" if a.get("id") else ""
-                actuals_str += f" → {a['distance_km']}km {a['elev_gain_m']}m↑ {a['duration_min']}min avg {a['avg_hr']}bpm ({a['zone']}){sid}"
+                extra = "" if a.get("counts", True) else " (extra, not this session)"
+                actuals_str += (f" → {a.get('label', 'Activity')}{extra}: {a['distance_km']}km {a['elev_gain_m']}m↑ "
+                                f"{a['duration_min']}min avg {a['avg_hr']}bpm ({a['zone']}){sid}")
             lines.append(f"  {r['day']} [{status.upper()}] {r['session']} | planned: {planned}{actuals_str}")
     except Exception as e:
         lines.append(f"(could not load week data: {e})")
