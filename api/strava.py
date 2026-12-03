@@ -13,6 +13,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from api import activity_types
 from api.db import (
     get_plan_overrides, set_plan_overrides, get_config_blob, set_config_blob,
     get_race_config_blob, set_race_config_blob, get_active_race_id,
@@ -312,12 +313,17 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         today   = date.today()
         is_rest = "REST" in s["session"].upper()
 
-        # Collect all relevant activities for this day
-        day_acts = [a for a in acts if a["type"] in ACTIVITY_TYPES] or acts
+        # Every activity of the day is shown. On a planned day only one of the
+        # session's sport completes it (yoga doesn't complete a run); on a rest
+        # day any activity counts as done.
+        day_acts = [dict(a, label=activity_types.label(a["type"]),
+                         counts=is_rest or activity_types.matches_session(a["type"], s["session"]))
+                    for a in acts]
+        day_acts.sort(key=lambda a: not a["counts"])  # matching activity first
 
-        status = "rest"
+        status = "done" if is_rest and day_acts else "rest"
         if not is_rest:
-            if day_acts:
+            if any(a["counts"] for a in day_acts):
                 status = "done"
             elif d < today:
                 status = "missed"
@@ -326,10 +332,12 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
             else:
                 status = "future"
 
-        # Count all activities toward totals (including rest-day activities)
+        # Totals compare against a running plan: on-foot km/vert only
+        # (including rest-day activities), not bike rides.
         for a in day_acts:
-            done_km   += a["distance_km"]
-            done_vert += a["elev_gain_m"]
+            if activity_types.counts_toward_distance(a["type"]):
+                done_km   += a["distance_km"]
+                done_vert += a["elev_gain_m"]
 
         rows.append({
             "date":         s["date"],
