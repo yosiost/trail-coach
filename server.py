@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from pathlib import Path
-from flask import Flask, jsonify, request, session, redirect, url_for, Response, stream_with_context
+from flask import Flask, jsonify, request, session, redirect, url_for, Response
 from dotenv import load_dotenv
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -23,6 +24,7 @@ from api.chat import (
 from api import onboarding
 from api import persona
 from api import planner
+from api import turns
 from api.auth import login_required, init_auth
 from api.security import rate_limited, install_security
 from api.db import (
@@ -739,6 +741,12 @@ def chat_stream():
     if not messages or messages[-1].get("role") != "user":
         return jsonify({"error": "no user message"}), 400
 
+    # The client names the turn so it can resume it after a dropped
+    # connection (see api/turns.py); older clients send none.
+    turn_id = body.get("turn_id")
+    if not turns.valid_id(turn_id):
+        turn_id = uuid.uuid4().hex
+
     def generate():
         try:
             # Built inside the stream so the chat shows this step right away;
@@ -754,8 +762,24 @@ def chat_stream():
             logging.exception("chat stream failed: %s", e)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
+    return _sse_response(turns.follow(turns.start(turn_id, generate)))
+
+
+@app.get("/api/chat/stream/<turn_id>")
+@login_required
+def chat_stream_resume(turn_id):
+    """Replay a turn from event index `from` and follow it to the end. The
+    page calls this when its stream dropped (phone backgrounded the tab)."""
+    turn = turns.get(turn_id) if turns.valid_id(turn_id) else None
+    if turn is None:
+        return jsonify({"error": "This reply is no longer available."}), 404
+    start_at = request.args.get("from", default=0, type=int)
+    return _sse_response(turns.follow(turn, start_at))
+
+
+def _sse_response(events):
     return Response(
-        stream_with_context(generate()),
+        events,
         content_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -471,6 +471,27 @@ async function sendMessage() {
   await runTurn(sessionMeta, text);
 }
 
+const RESUME_ATTEMPTS = 5;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Resolves at once if the page is visible, else when it next becomes visible.
+function whenVisible() {
+  if (document.visibilityState === "visible") return Promise.resolve();
+  return new Promise(resolve => {
+    const on = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", on);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", on);
+  });
+}
+
+function newTurnId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+}
+
 // One request/response round. On failure the user's message stays on screen
 // but out of the history, and the error offers Retry, which calls this again.
 async function runTurn(sessionMeta, text) {
@@ -490,30 +511,24 @@ async function runTurn(sessionMeta, text) {
     }
   };
 
-  try {
-    const res = await fetch("/api/chat/stream", {
-      method:  "POST",
-      headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ messages, persona: currentPersona }),
-    });
+  // The turn runs on the server under this id, so a dropped stream (phone
+  // backgrounded the page: Safari says "Load failed") can be resumed.
+  const turnId   = newTurnId();
+  let received   = 0;  // data events seen; the resume point on the server
+  let fullReply   = "";
+  let planUpdated = false;
+  let fuelUpdated = false;
+  let finished    = false;
+  let errored     = false;
 
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({ error: res.statusText }));
-      fail(`Error: ${data.error}`);
-      return;
-    }
-
+  // Read one response's SSE events until it ends. Throws on a network drop.
+  const consume = async (res) => {
     const reader  = res.body.getReader();
     const decoder = new TextDecoder();
-    let fullReply    = "";
-    let planUpdated  = false;
-    let fuelUpdated  = false;
-    let finished     = false;
-    let sseBuffer    = "";
-
+    let sseBuffer = "";
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) return;
 
       sseBuffer += decoder.decode(value, { stream: true });
       const parts = sseBuffer.split("\n\n");
@@ -522,10 +537,12 @@ async function runTurn(sessionMeta, text) {
       for (const part of parts) {
         for (const line of part.split("\n")) {
           if (!line.startsWith("data: ")) continue;  // also skips ": keepalive"
+          received++;
           let evt;
           try { evt = JSON.parse(line.slice(6)); } catch { continue; }
 
           if (evt.error) {
+            errored = true;
             fail(`Error: ${evt.error}`);
             return;
           }
@@ -550,10 +567,51 @@ async function runTurn(sessionMeta, text) {
         }
       }
     }
+  };
 
+  try {
+    let lastError = "the stream ended early";
+    let res;
+    try {
+      res = await fetch("/api/chat/stream", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ messages, persona: currentPersona, turn_id: turnId }),
+      });
+    } catch (e) {
+      res = null;  // the request may still have reached the server: resume below
+      lastError = e.message;
+    }
+
+    if (res && !res.ok) {
+      const data = await res.json().catch(() => ({ error: res.statusText }));
+      fail(`Error: ${data.error}`);
+      return;
+    }
+    if (res) {
+      try { await consume(res); } catch (e) { lastError = e.message; }
+    }
+
+    // Dropped before the final event: wait until the page is visible, then
+    // pick the turn up where it left off. The server kept working meanwhile.
+    for (let attempt = 0; !finished && !errored && attempt < RESUME_ATTEMPTS; attempt++) {
+      await whenVisible();
+      await sleep(attempt === 0 ? 300 : 1500 * attempt);
+      let r;
+      try {
+        r = await fetch(`/api/chat/stream/${turnId}?from=${received}`);
+      } catch (e) {
+        lastError = e.message;
+        continue;
+      }
+      if (r.status === 404) { lastError = "the server lost this reply"; break; }
+      if (!r.ok) { lastError = r.statusText || `HTTP ${r.status}`; continue; }
+      try { await consume(r); } catch (e) { lastError = e.message; }
+    }
+
+    if (errored) return;
     if (!finished) {
-      // The stream closed without its final event: the connection dropped.
-      fail("Connection lost before the coach finished. Your message is kept. Tap Retry to send it again.");
+      fail(`Connection lost (${lastError}). Your message is kept. Tap Retry to send it again.`);
       return;
     }
 
@@ -598,7 +656,7 @@ async function runTurn(sessionMeta, text) {
       }
     }
   } catch (e) {
-    fail(`Connection lost (${e.message}). Your message is kept. Tap Retry to send it again.`);
+    fail(`Something went wrong (${e.message}). Your message is kept. Tap Retry to send it again.`);
   } finally {
     renderSessionList();
     sendBtn.disabled = false;
