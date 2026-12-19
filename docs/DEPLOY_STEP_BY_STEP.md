@@ -8,22 +8,30 @@ open on your phone like an app.
 
 ---
 
-## Step 1 — Get an AI key (Anthropic)
+## Step 1 — Get an AI key
 
 Trail Coach uses an AI model to coach you. You bring your own key, so you pay
 the AI provider directly for what you use, and nobody else sees your data.
 
-1. Go to <https://console.anthropic.com> and sign up.
-2. Open **Billing** and add a small amount of credit (e.g. $5–10).
-3. **Set a monthly spend limit** in the billing / limits settings. This is
-   your safety net: the key can never cost more than this.
-4. Open **API Keys** → **Create Key**. Name it `trail-coach`.
-5. Copy the key (it starts with `sk-ant-`) and keep it somewhere safe for
-   Step 3. You will not be able to see it again.
+It works with any major provider. **Anthropic is the default**, so it needs no
+extra setup. With any other provider you do one extra step after deploying
+(Step 3b).
 
-> Prefer another provider (OpenAI, Gemini, Groq…)? That works too — see
-> [Configuration](../README.md#configuration). If you're unsure, stay with
-> Anthropic: the defaults are set up for it.
+| Provider | Where to get a key |
+|----------|--------------------|
+| Anthropic (default) | <https://console.anthropic.com> |
+| OpenAI | <https://platform.openai.com> |
+| Google Gemini | <https://aistudio.google.com> |
+| Groq | <https://console.groq.com> |
+
+Whichever you choose:
+
+1. Sign up at the provider's site from the table.
+2. Add a small amount of credit if the provider requires it (e.g. $5–10).
+3. **Set a monthly spend limit** in its billing / limits settings, if it
+   offers one. This is your safety net: the key can never cost more than this.
+4. Create an API key, name it `trail-coach`, and copy it somewhere safe for
+   Step 3. Most providers show the key only once.
 
 ## Step 2 — Click "Deploy to Render"
 
@@ -42,10 +50,28 @@ Render asks for two values:
 | Field | What to put |
 |-------|-------------|
 | `APP_PASSWORD` | A password you choose. You'll use it to log in to your coach. |
-| `LLM_API_KEY` | The key from Step 1 (`sk-ant-…`). |
+| `LLM_API_KEY` | The key from Step 1. |
 
 Click **Apply** (or **Deploy**). Render builds the app — this takes about
 3–5 minutes. Wait until it shows **Live**.
+
+## Step 3b — Only if your key is not from Anthropic
+
+The deploy is set up for Anthropic. To switch provider:
+
+1. In Render, open your `trail-coach` service → **Environment**.
+2. Change these two values, then click **Save Changes** (Render redeploys
+   automatically):
+
+| Your provider | `LLM_PROVIDER` | `LLM_MODEL` (example) |
+|---------------|----------------|-----------------------|
+| OpenAI | `openai` | `gpt-4o` |
+| Google Gemini | `gemini` | `gemini-1.5-pro` |
+| Groq | `groq` | `llama-3.3-70b-versatile` |
+
+Model names change over time: if one is rejected, use a current model name
+from your provider's documentation. Any other provider that
+[LiteLLM](https://docs.litellm.ai/docs/providers) supports works the same way.
 
 ## Step 4 — Open it and set up
 
@@ -87,6 +113,7 @@ It now opens like a regular app.
   red lines. Most often a value from Step 3 is missing.
 - **Can't log in:** the password is the `APP_PASSWORD` you typed in Step 3. You
   can change it in Render → service → **Environment**.
-- **The coach doesn't answer:** the AI key is wrong or out of credit. Check it
-  in Render → service → **Environment** → `LLM_API_KEY`, and your balance in the
-  Anthropic console.
+- **The coach doesn't answer:** the AI key is wrong or out of credit, or the
+  provider/model doesn't match the key. Check `LLM_API_KEY`, `LLM_PROVIDER`
+  and `LLM_MODEL` in Render → service → **Environment**, and your balance in
+  your provider's console.
