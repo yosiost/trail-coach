@@ -11,6 +11,8 @@ Trail Coach is a single-tenant web app (installable PWA) that pairs a training-p
 
 > **🔎 [Live demo](https://trail-coach-nwkv.onrender.com/)** — password `demo` &nbsp;·&nbsp; a sample-data instance, nothing to wire up _(free tier — first load may take ~30s to wake)_.
 
+> **🚀 Want your own, without a terminal?** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/yosiost/trail-coach) — bring an AI key, click, done. Follow the **[step-by-step guide](docs/DEPLOY_STEP_BY_STEP.md)**.
+
 ---
 
 ## Highlights
@@ -67,7 +69,7 @@ Open <http://localhost:7432>, sign in with your `APP_PASSWORD`, and the **onboar
 
 The app ships with a `Procfile` (`gunicorn server:app`) and works on any Python host — Render, Railway, Fly.io, etc.
 
-**One-click (Render Blueprint):** this repo includes a [`render.yaml`](render.yaml) that provisions a web service **and** a Postgres database. In Render: **New → Blueprint**, point it at your fork, then set the two dashboard secrets (`APP_PASSWORD` and `LLM_API_KEY`).
+**One-click (Render Blueprint):** click [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/yosiost/trail-coach). It reads [`render.yaml`](render.yaml), provisions a web service **and** a Postgres database, and asks for the two secrets (`APP_PASSWORD` and `LLM_API_KEY`). New to this? See the **[step-by-step guide](docs/DEPLOY_STEP_BY_STEP.md)**. Note: Render's free Postgres expires after 30 days — upgrade it or point `DATABASE_URL` at a non-expiring database before relying on it.
 
 **Manual (any host):**
 
