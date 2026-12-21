@@ -9,7 +9,7 @@
 
 Trail Coach is a single-tenant web app (installable PWA) that pairs a training-plan/week engine with an AI coach that actually knows your race — its course profile, aid stations, cutoffs, and per-segment fueling. It started as a personal coach for one athlete's UTMB OCC build and has been generalized so **anyone can clone it, wire in their own LLM and race, and self-host it**.
 
-> **🔎 [Live demo](https://trail-coach-nwkv.onrender.com/)** — password `demo` &nbsp;·&nbsp; a sample-data instance, nothing to wire up _(free tier — first load may take ~30s to wake)_.
+> **👀 See it in action:** [screenshots below](#screenshots). There is no public hosted demo: run your own in a few minutes with the Deploy button below, or locally with `SEED_DEMO_DATA=1` to explore sample data.
 
 > **🚀 Want your own, without a terminal?** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/yosiost/trail-coach) — bring an AI key, click, done. Follow the **[step-by-step guide](docs/DEPLOY_STEP_BY_STEP.md)**.
 
@@ -78,7 +78,7 @@ The app ships with a `Procfile` (`gunicorn server:app`) and works on any Python 
 3. Set environment variables (see [Configuration](#configuration)) — at minimum `SECRET_KEY`, `APP_PASSWORD`, an LLM key, and `DATABASE_URL`.
 4. Deploy, open the URL, sign in, and onboard.
 
-Want a public sample-data demo instead of a private instance? See **[docs/DEMO.md](docs/DEMO.md)**.
+Thinking of hosting a public sample-data demo yourself? Read the risks first in **[docs/DEMO.md](docs/DEMO.md)**.
 
 > **Production note:** `SECRET_KEY` is **required** when not in debug — the app refuses to boot without it, so sessions are never signed with a default key.
 

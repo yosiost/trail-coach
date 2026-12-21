@@ -1,5 +1,12 @@
 # Running a public demo
 
+> **This project does not host a public demo.** A public instance calls a paid
+> LLM with *your* API key, and its password has to be published for people to
+> get in. Anyone can then use your key and your provider account. Only run one
+> if you accept that: use a key with a hard spend cap on a dedicated account,
+> and take it down when you're done. For most cases, screenshots or a short
+> video are the safer way to show the app.
+
 A demo instance lets people (recruiters, friends, curious runners) click through
 Trail Coach with generic sample data — **no wiring required** — while your own
 private instance stays untouched.
