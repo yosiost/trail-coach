@@ -492,6 +492,12 @@ function newTurnId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }
 
+// A 404 only means "no turn here". If the POST itself threw, it may never
+// have reached the app, so give it exactly one more chance under the same id.
+function shouldRepostLostTurn(postFailed, reposted) {
+  return Boolean(postFailed) && !reposted;
+}
+
 // One request/response round. On failure the user's message stays on screen
 // but out of the history, and the error offers Retry, which calls this again.
 async function runTurn(sessionMeta, text) {
@@ -514,12 +520,30 @@ async function runTurn(sessionMeta, text) {
   // The turn runs on the server under this id, so a dropped stream (phone
   // backgrounded the page: Safari says "Load failed") can be resumed.
   const turnId   = newTurnId();
+  const persona  = currentPersona;   // keep the retry identical to the first POST
+  const postBody = JSON.stringify({ messages, persona, turn_id: turnId });
   let received   = 0;  // data events seen; the resume point on the server
   let fullReply   = "";
   let planUpdated = false;
   let fuelUpdated = false;
   let finished    = false;
   let errored     = false;
+  let postFailed  = false;  // POST threw: no response, so maybe no turn exists
+  let reposted    = false;  // only re-send a lost POST once
+  let lastError   = "the stream ended early";
+
+  const postTurn = async () => {
+    try {
+      return await fetch("/api/chat/stream", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    postBody,
+      });
+    } catch (e) {
+      lastError = e.message;
+      return null;
+    }
+  };
 
   // Read one response's SSE events until it ends. Throws on a network drop.
   const consume = async (res) => {
@@ -570,18 +594,8 @@ async function runTurn(sessionMeta, text) {
   };
 
   try {
-    let lastError = "the stream ended early";
-    let res;
-    try {
-      res = await fetch("/api/chat/stream", {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ messages, persona: currentPersona, turn_id: turnId }),
-      });
-    } catch (e) {
-      res = null;  // the request may still have reached the server: resume below
-      lastError = e.message;
-    }
+    const res = await postTurn();
+    postFailed = res === null;  // the request may still have reached the server: resume below
 
     if (res && !res.ok) {
       const data = await res.json().catch(() => ({ error: res.statusText }));
@@ -604,7 +618,26 @@ async function runTurn(sessionMeta, text) {
         lastError = e.message;
         continue;
       }
-      if (r.status === 404) { lastError = "the server lost this reply"; break; }
+      if (r.status === 404) {
+        const lost = "the server lost this reply";
+        lastError = lost;
+        // A cold start / proxy can swallow the POST before it starts a turn.
+        // Re-send it once under the same id: turns.start() is idempotent, so
+        // a turn that did start is never run twice.
+        if (shouldRepostLostTurn(postFailed, reposted)) {
+          reposted = true;
+          const again = await postTurn();
+          if (again === null) { lastError = lost; break; }  // re-send failed too
+          if (!again.ok) {
+            const data = await again.json().catch(() => ({ error: again.statusText }));
+            fail(`Error: ${data.error}`);
+            return;
+          }
+          try { await consume(again); } catch (e) { lastError = e.message; }
+          continue;
+        }
+        break;
+      }
       if (!r.ok) { lastError = r.statusText || `HTTP ${r.status}`; continue; }
       try { await consume(r); } catch (e) { lastError = e.message; }
     }
