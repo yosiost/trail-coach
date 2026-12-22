@@ -37,9 +37,35 @@ async function loadSettingsGoal() {
   };
 }
 
+async function loadSettingsTimezone() {
+  const input = document.getElementById("sg-timezone");
+  const btn = document.getElementById("settings-tz-save");
+  const status = document.getElementById("settings-tz-status");
+  if (!input || !btn) return;
+  try {
+    const cfg = await (await fetch("/api/config/status")).json();
+    if (cfg && cfg.athlete_timezone) input.value = cfg.athlete_timezone;
+    else input.value = "Asia/Jerusalem";
+  } catch (e) { /* leave default */ }
+  btn.onclick = async () => {
+    status.textContent = ""; status.style.color = "var(--muted)";
+    const timezone = (input.value || "").trim();
+    try {
+      const res = await fetch("/api/config/timezone", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timezone }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Save failed");
+      status.style.color = "var(--done)"; status.textContent = "Saved ✓";
+    } catch (e) { status.style.color = "var(--missed)"; status.textContent = e.message; }
+  };
+}
+
 async function renderSettings() {
   if (typeof loadRaces === "function") loadRaces();
   await loadSettingsGoal();
+  await loadSettingsTimezone();
   let cfg = { coach: { mode: "generic", text: "" }, dietitian: { mode: "generic", text: "" } };
   try { cfg = await (await fetch("/api/persona/config")).json(); } catch (e) { /* use defaults */ }
   const coachEd = renderPersonaEditor("coach", cfg.coach);
