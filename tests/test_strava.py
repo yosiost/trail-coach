@@ -56,6 +56,28 @@ def test_week_reports_activity_source(monkeypatch):
     week = strava.get_this_week(week_start=date(2026, 3, 2), injected_activities=[])
     assert week["source"] == "garmin"  # frontend links/labels Actuals by this
 
+def test_get_plan_week_overview_matches_full_plan():
+    # Single-pass overview used by chat context must agree with the full plan.
+    db.create_goal("R", "2026-12-31", 20, 600, 7200, 7000, 8000)
+    db.set_race_config_blob("plan_csv", _PLAN)
+    plan = strava.get_full_plan()
+    weeks = {w["week_num"]: w for w in strava.get_all_weeks()}
+    by_week = {}
+    for row in plan:
+        w = row["week"]
+        by_week.setdefault(w, {"km": 0.0, "vert": 0})
+        by_week[w]["km"] += float(row["km"]) if row["km"] else 0
+        by_week[w]["vert"] += int(row["vert"]) if row["vert"] else 0
+    overview = strava.get_plan_week_overview()
+    assert [o["week_num"] for o in overview] == [w["week_num"] for w in strava.get_all_weeks()]
+    for o in overview:
+        w = o["week_num"]
+        assert o["start"] == weeks[w]["start"]
+        assert o["phase"] == weeks[w]["phase"]
+        assert o["km"] == round(by_week[w]["km"], 1)
+        assert o["vert"] == by_week[w]["vert"]
+
+
 
 def test_strava_ids_are_strings_and_prefer_id_str(monkeypatch):
     """Strava ids go 64-bit after 2027-06-01; JS can't hold them as numbers."""

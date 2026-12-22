@@ -15,7 +15,7 @@ load_dotenv(Path(__file__).parent / ".env")
 from datetime import date, timedelta
 from api.strava import (
     get_this_week, get_full_plan, fetch_activities, week_bounds, get_all_weeks,
-    seed_plan_blob_from_file, plan_source, activity_source,
+    get_plan_week_overview, seed_plan_blob_from_file, plan_source, activity_source,
 )
 from api.chat import (
     chat as ai_chat, chat_stream as ai_chat_stream, load_course,
@@ -654,26 +654,13 @@ def build_context() -> str:
         lines.append(f"(could not load week data: {e})")
 
     try:
-        all_weeks = get_all_weeks()
-        full_plan = get_full_plan()
-        by_week: dict[str, dict] = {}
-        for row in full_plan:
-            w = row["week"]
-            if w not in by_week:
-                by_week[w] = {"phase": row["phase"], "km": 0.0, "vert": 0}
-            try:
-                by_week[w]["km"] += float(row["km"]) if row["km"] else 0
-                by_week[w]["vert"] += int(row["vert"]) if row["vert"] else 0
-            except (ValueError, TypeError):
-                pass
+        overview = get_plan_week_overview()
         lines.append("")
         lines.append("Full plan weekly volume (use week_start with get_week_data for session detail):")
-        for wk in all_weeks:
-            w = wk["week_num"]
-            info = by_week.get(w, {})
+        for wk in overview:
             lines.append(
-                f"  {w} (start:{wk['start']}) {info.get('phase', wk['phase'])}: "
-                f"{info.get('km', 0):.0f}km / {info.get('vert', 0)}m↑"
+                f"  {wk['week_num']} (start:{wk['start']}) {wk['phase']}: "
+                f"{wk['km']:.0f}km / {wk['vert']}m↑"
             )
     except Exception as e:
         lines.append(f"(could not load plan overview: {e})")

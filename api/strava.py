@@ -255,6 +255,52 @@ def get_all_weeks() -> list[dict]:
     return result
 
 
+def get_plan_week_overview() -> list[dict]:
+    """One-pass weekly volume overview (used by chat context).
+
+    Returns [{week_num, start, phase, km, vert}] sorted chronologically.
+    Computes from the full plan rows once (single CSV parse + single overrides
+    read) instead of parsing separately per call.
+    """
+    overrides = get_plan_overrides()
+    by_week: dict[str, dict] = {}
+    for row in _plan_rows():
+        if any(kw in row["Session"] for kw in SKIP):
+            continue
+        date_str = row["Date"]
+        if date_str in overrides:
+            row = dict(row)
+            for field, value in overrides[date_str].items():
+                row[field] = value
+        w = row["Week"]
+        try:
+            d = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        info = by_week.get(w)
+        if info is None:
+            info = {"week_num": w, "phase": row["Phase"], "min_date": d, "km": 0.0, "vert": 0}
+            by_week[w] = info
+        elif d < info["min_date"]:
+            info["min_date"] = d
+        try:
+            info["km"] += float(row.get("Distance_km") or 0)
+            info["vert"] += int(float(row.get("Vert_m") or 0))
+        except (ValueError, TypeError):
+            pass
+    result = []
+    for info in sorted(by_week.values(), key=lambda x: x["min_date"]):
+        start = info["min_date"] - timedelta(days=_week_offset(info["min_date"]))
+        result.append({
+            "week_num": info["week_num"],
+            "start": start.isoformat(),
+            "phase": info["phase"],
+            "km": round(info["km"], 1),
+            "vert": info["vert"],
+        })
+    return result
+
+
 def read_plan(start: date, end: date) -> list[dict]:
     overrides = get_plan_overrides()
     rows = []
