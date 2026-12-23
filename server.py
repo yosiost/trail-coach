@@ -27,6 +27,7 @@ from api import persona
 from api import planner
 from api import turns
 from api.auth import login_required, init_auth
+from api.athlete_time import DEFAULT_ATHLETE_TZ, get_athlete_timezone_name, athlete_today
 from api.security import rate_limited, install_security
 from api.db import (
     init_db, init_athlete_references, get_coach_notes, get_athlete_references,
@@ -172,7 +173,7 @@ def strava_webhook_event():
             this_week, err = fetch_activities(start, end)
             logging.info("Webhook: this_week fetched %d activities, error=%s", len(this_week), err)
             _activity_cache["this_week"] = this_week
-            _activity_cache["refreshed_at"] = date.today().isoformat()
+            _activity_cache["refreshed_at"] = athlete_today().isoformat()
             _activity_cache["refreshed_ts"] = time.time()
             _activity_cache["week_start"] = start.isoformat()
             _save_cache(_activity_cache)
@@ -204,7 +205,7 @@ def _refresh_cache_now() -> str | None:
         same_week = _activity_cache.get("week_start") == start.isoformat()
         if not (err and same_week):
             _activity_cache["this_week"] = this_week
-            _activity_cache["refreshed_at"] = date.today().isoformat()
+            _activity_cache["refreshed_at"] = athlete_today().isoformat()
             _activity_cache["week_start"] = start.isoformat()
         _activity_cache["refreshed_ts"] = time.time()
         _save_cache(_activity_cache)
@@ -516,7 +517,7 @@ def onboarding_complete():
 
 
 def _serialize_goal(g: dict) -> dict:
-    days_to_race = (date.fromisoformat(g["race_date"]) - date.today()).days
+    days_to_race = (date.fromisoformat(g["race_date"]) - athlete_today()).days
     return {
         **g,
         "aspirational_time_hms": sec_to_hms(g["aspirational_time_sec"]),
@@ -636,31 +637,6 @@ def races_create():
     return jsonify({"ok": True, "goal": _serialize_goal(g) if g else None})
 
 
-DEFAULT_ATHLETE_TZ = "Asia/Jerusalem"
-
-
-def get_athlete_timezone_name() -> str:
-    """Configured athlete timezone (IANA name). Falls back to Asia/Jerusalem."""
-    name = (get_config_blob("athlete_timezone")
-            or os.environ.get("ATHLETE_TIMEZONE", "")
-            or DEFAULT_ATHLETE_TZ).strip()
-    try:
-        ZoneInfo(name)
-        return name
-    except Exception:
-        return DEFAULT_ATHLETE_TZ
-
-
-def athlete_today() -> date:
-    """Today's date in the athlete's configured timezone."""
-    tz_name = get_athlete_timezone_name()
-    try:
-        tz = ZoneInfo(tz_name)
-    except Exception:
-        tz = ZoneInfo(DEFAULT_ATHLETE_TZ)
-    return datetime.now(tz).date()
-
-
 def today_context_line() -> str:
     """Unambiguous, per-turn 'today' line for the LLM context."""
     tz_name = get_athlete_timezone_name()
@@ -669,6 +645,7 @@ def today_context_line() -> str:
     except Exception:
         tz = ZoneInfo(DEFAULT_ATHLETE_TZ)
         tz_name = DEFAULT_ATHLETE_TZ
+    # uses server.datetime so existing tests monkeypatching server.datetime still work
     now = datetime.now(tz)
     return f"Today: {now.strftime('%A')} {now.date().isoformat()} ({tz_name})"
 

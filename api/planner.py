@@ -16,6 +16,7 @@ from api.db import (
     get_active_goal, get_athlete_references, get_config_blob, set_config_blob,
     get_race_config_blob, set_race_config_blob, delete_plan_overrides,
 )
+from api.athlete_time import athlete_today
 
 # 3-letter keys so both "Mon" and "Monday" (and the week_start config) resolve.
 _WEEKDAY = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
@@ -183,7 +184,7 @@ def _build_messages(goal: dict, weeks: int, course: dict | None,
             f"Athlete: {_profile_brief()}\n"
             f"Methodology: {_coach_brief()}\n"
             f"Generate exactly {weeks} weeks, starting the week of "
-            f"{(plan_start or date.today()).isoformat()} and ending race week."
+            f"{(plan_start or athlete_today()).isoformat()} and ending race week."
         ),
     }
     return [system, user]
@@ -247,7 +248,7 @@ def generate_plan() -> dict:
     except (ValueError, KeyError):
         raise ValueError("The goal has no valid race date.")
     wsi = _week_start_idx()
-    this_week = week_start_of(date.today(), wsi)
+    this_week = week_start_of(athlete_today(), wsi)
     if (race_date - this_week).days < 7:
         raise ValueError("Your race date must be at least a week away to generate a plan.")
     race_week = week_start_of(race_date, wsi)

@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from garminconnect import Garmin
 
+from api.athlete_time import athlete_today
+
 PLAN_CSV  = Path(__file__).parent.parent / "training_plan.csv"
 TOKEN_DIR = Path(os.environ.get("GARMIN_TOKEN_DIR", str(Path.home() / ".garmin_tokens")))
 
@@ -72,7 +74,7 @@ def connect() -> Garmin:
 
 
 def week_bounds(next_week: bool = False) -> tuple[date, date]:
-    today  = date.today()
+    today  = athlete_today()
     offset = (today.weekday() + 1) % 7
     start  = today - timedelta(days=offset)
     if next_week:
@@ -168,7 +170,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
     for s in plan:
         acts   = act_map.get(s["date"], [])
         d      = datetime.strptime(s["date"], "%Y-%m-%d").date()
-        today  = date.today()
+        today  = athlete_today()
         is_rest = "REST" in s["session"].upper()
 
         status = "rest"
