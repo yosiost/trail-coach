@@ -772,6 +772,9 @@ Reply in the language the athlete writes in. If they write Hebrew, write as a na
 - Keep numbers, units (km, m, min, bpm, g/hr), zone labels (Z1–Z5), dates and the plan's session names exactly as they appear in the data.
 - Short, clear sentences. No literal English idioms or English word order.
 
+## Date & time
+The live context includes a "Today:" line with the weekday, date, and timezone. Always use that line for "today", "tomorrow", "yesterday", and any weekday reference. Never infer or compute the current date from earlier messages in the conversation — older turns may be from previous days and their dates are not today's.
+
 ## Formatting
 The chat shows plain text: Markdown is NOT rendered. Never use **bold**, # headings, tables or code blocks. For structure, use short lines, line breaks, and simple "- " bullets or "1." numbering."""
 

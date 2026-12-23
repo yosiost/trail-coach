@@ -5,6 +5,7 @@ import logging
 import os
 import uuid
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Flask, jsonify, request, session, redirect, url_for, Response
 from dotenv import load_dotenv
 
@@ -12,7 +13,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from api.strava import (
     get_this_week, get_full_plan, fetch_activities, week_bounds, get_all_weeks,
     seed_plan_blob_from_file, plan_source, activity_source,
@@ -34,6 +35,7 @@ from api.db import (
     sync_course_data, init_race_fuel, get_race_fuel,
     heal_onboarded_flag, is_onboarded, get_active_race_id,
     list_races, set_active_race_id, get_goal_by_id, copy_race_data,
+    get_config_blob, set_config_blob,
 )
 
 app = Flask(__name__, static_folder="frontend", static_url_path="")
@@ -102,7 +104,7 @@ STRAVA_WEBHOOK_VERIFY_TOKEN = os.environ.get("STRAVA_WEBHOOK_VERIFY_TOKEN", "")
 ACTIVITY_POLL_SECONDS = int(os.environ.get("ACTIVITY_POLL_SECONDS", "900"))
 _refresh_lock = threading.Lock()
 
-_context_cache: dict = {"text": None, "expires_at": 0.0, "race_id": None}
+_context_cache: dict = {"text": None, "expires_at": 0.0, "race_id": None, "today": None}
 _context_lock = threading.Lock()
 _CONTEXT_TTL = 60  # seconds
 _ATHLETE_REFS_CONTEXT_LIMIT = 20  # cap on athlete_references stuffed into the LLM context
@@ -122,17 +124,21 @@ def _context_with_meta() -> tuple[str, dict]:
     t = time.perf_counter()
     meta = lambda cached: {"context_ms": round((time.perf_counter() - t) * 1000), "context_cached": cached}
     # Keyed by the active race so switching races never serves another race's
-    # cached context, even within the TTL.
+    # cached context, even within the TTL. Also keyed by the athlete-local
+    # date so a cached "Today:" line is never reused across a date change.
     rid = get_active_race_id()
+    today = athlete_today().isoformat()
     with _context_lock:
         if (time.monotonic() < _context_cache["expires_at"]
                 and _context_cache["text"] is not None
-                and _context_cache["race_id"] == rid):
+                and _context_cache["race_id"] == rid
+                and _context_cache.get("today") == today):
             return _context_cache["text"], meta(True)
     text = build_context()
     with _context_lock:
         _context_cache["text"] = text
         _context_cache["race_id"] = rid
+        _context_cache["today"] = today
         _context_cache["expires_at"] = time.monotonic() + _CONTEXT_TTL
     return text, meta(False)
 
@@ -341,9 +347,26 @@ def config_status():
             "has_course":    load_course() is not None,
             "plan_source":   plan_source(),
             "course_source": course_source(),
+            "athlete_timezone": get_athlete_timezone_name(),
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.put("/api/config/timezone")
+@login_required
+def config_timezone_set():
+    b = request.json or {}
+    tz = (b.get("timezone") or "").strip()
+    if not tz:
+        return jsonify({"error": "timezone is required"}), 400
+    try:
+        ZoneInfo(tz)
+    except Exception:
+        return jsonify({"error": f"Unknown timezone: {tz}"}), 400
+    set_config_blob("athlete_timezone", tz)
+    _invalidate_context_cache()
+    return jsonify({"ok": True, "athlete_timezone": tz})
 
 
 # ── Onboarding (first-run setup wizard) ──────────────────────────────────────
@@ -613,17 +636,54 @@ def races_create():
     return jsonify({"ok": True, "goal": _serialize_goal(g) if g else None})
 
 
+DEFAULT_ATHLETE_TZ = "Asia/Jerusalem"
+
+
+def get_athlete_timezone_name() -> str:
+    """Configured athlete timezone (IANA name). Falls back to Asia/Jerusalem."""
+    name = (get_config_blob("athlete_timezone")
+            or os.environ.get("ATHLETE_TIMEZONE", "")
+            or DEFAULT_ATHLETE_TZ).strip()
+    try:
+        ZoneInfo(name)
+        return name
+    except Exception:
+        return DEFAULT_ATHLETE_TZ
+
+
+def athlete_today() -> date:
+    """Today's date in the athlete's configured timezone."""
+    tz_name = get_athlete_timezone_name()
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz = ZoneInfo(DEFAULT_ATHLETE_TZ)
+    return datetime.now(tz).date()
+
+
+def today_context_line() -> str:
+    """Unambiguous, per-turn 'today' line for the LLM context."""
+    tz_name = get_athlete_timezone_name()
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz = ZoneInfo(DEFAULT_ATHLETE_TZ)
+        tz_name = DEFAULT_ATHLETE_TZ
+    now = datetime.now(tz)
+    return f"Today: {now.strftime('%A')} {now.date().isoformat()} ({tz_name})"
+
+
 def build_context() -> str:
     _refresh_if_stale()
     cached_activities = _activity_cache.get("this_week")
-    lines = [f"Today: {date.today().isoformat()}"]
+    lines = [today_context_line()]
     if _activity_cache.get("refreshed_at"):
         lines.append(f"Activity data last refreshed: {_activity_cache['refreshed_at']}")
 
     try:
         goal = get_active_goal()
         if goal:
-            days_left = (date.fromisoformat(goal["race_date"]) - date.today()).days
+            days_left = (date.fromisoformat(goal["race_date"]) - athlete_today()).days
             lines.append(
                 f"Current goal: {goal['race_name']} — {goal['race_date']} ({days_left} days away) · "
                 f"{goal['distance_km']}km/{goal['vert_m']}m↑ · "
