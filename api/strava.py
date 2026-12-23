@@ -18,6 +18,7 @@ from api.db import (
     get_plan_overrides, set_plan_overrides, get_config_blob, set_config_blob,
     get_race_config_blob, set_race_config_blob, get_active_race_id,
 )
+from api.athlete_time import athlete_today
 
 # Legacy fallback path. The training plan is stored in the DB
 # (config_blobs['plan_csv']); this local file is only read if that blob is empty
@@ -227,7 +228,7 @@ def _week_offset(d: date) -> int:
 
 
 def week_bounds(next_week: bool = False) -> tuple[date, date]:
-    today  = date.today()
+    today  = athlete_today()
     start  = today - timedelta(days=_week_offset(today))
     if next_week:
         start += timedelta(days=7)
@@ -290,7 +291,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         start, end = week_bounds(next_week)
     plan = read_plan(start, end)
 
-    is_future = start > date.today()
+    is_future = start > athlete_today()
     if injected_activities is not None:
         activities, error = injected_activities, None
     elif is_future:
@@ -310,7 +311,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
     for s in plan:
         acts    = act_map.get(s["date"], [])
         d       = datetime.strptime(s["date"], "%Y-%m-%d").date()
-        today   = date.today()
+        today   = athlete_today()
         is_rest = "REST" in s["session"].upper()
 
         # Every activity of the day is shown. On a planned day only one of the
