@@ -19,6 +19,7 @@ Trail Coach is a single-tenant web app (installable PWA) that pairs a training-p
 
 - **🤖 Pluggable AI provider** — Anthropic, OpenAI, Gemini, Groq, or any OpenAI-compatible / local endpoint (Ollama, LM Studio, OpenRouter) via [LiteLLM](https://github.com/BerriAI/litellm). Bring your own key and model.
 - **🧑‍🏫 Three coaching personas** — a **Coach** (plan + sessions), a **Dietitian** (evidence-based fueling + a per-segment race fuel plan), and an **Analyst** (data-grounded "are you on track?" predictions) — all with tool-calling over your real training data.
+- **🎙️ Voice dictation** — the chat mic supports any language your browser's speech recognition supports (defaults to your browser language + English, configurable in Settings); the UI is in English, and the coach replies in the language you write in.
 - **🎛️ Build your own coach & dietitian** — each persona's methodology is yours to define: keep the generic default, **describe the expert you want and let your configured LLM draft the methodology**, or write your own. No named experts baked in.
 - **🏗️ The coach builds your plan** — set your goal race and the coach generates a periodized training plan (base → build → peak → taper) toward it; *This Week*, *Full Plan*, and the race checkpoint plan all follow. Or bring your own plan CSV.
 - **🗺️ Trail-native** — course elevation profiles, aid stations, cutoffs, climb/descent pacing, and per-segment carb planning are first-class.
