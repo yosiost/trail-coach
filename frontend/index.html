@@ -256,6 +256,19 @@
           <button class="settings-save" id="settings-save">Save personas</button>
           <span class="settings-status" id="settings-status"></span>
         </div>
+
+        <h3 class="settings-persona-h">🎙️ Dictation</h3>
+        <p class="course-source">Languages for the mic dictation button (cycles through this list). Use BCP-47 codes, comma-separated.</p>
+        <div class="goal-form" id="settings-dictation-form">
+          <label>Dictation languages
+            <input id="sd-langs" type="text" placeholder="en-US, he-IL, fr-FR" />
+          </label>
+          <p class="course-source" style="margin-top:-4px">Examples: <code>en-US</code>, <code>he-IL</code>, <code>fr-FR</code>, <code>de-DE</code>, <code>es-ES</code>, <code>it-IT</code>. Leave empty to use your browser language + English.</p>
+          <div>
+            <button class="settings-save" id="settings-dictation-save" type="button">Save dictation languages</button>
+            <span class="settings-status" id="settings-dictation-status"></span>
+          </div>
+        </div>
       </div>
 
     </main>

@@ -66,5 +66,54 @@ async function renderSettings() {
       status.textContent = "Saved ✓";
     } catch (e) { status.textContent = e.message; }
   };
+  loadDictationSettings();
   settingsLoaded = true;
+}
+
+function loadDictationSettings() {
+  const input = document.getElementById("sd-langs");
+  const btn = document.getElementById("settings-dictation-save");
+  const status = document.getElementById("settings-dictation-status");
+  if (!input || !btn) return;
+  let stored = null;
+  try {
+    const raw = localStorage.getItem("voiceLangs");
+    if (raw) stored = JSON.parse(raw);
+  } catch {}
+  if (Array.isArray(stored) && stored.length) {
+    input.value = stored.join(", ");
+  } else {
+    // Show the effective default (browser language + en-US) without persisting,
+    // so the user sees what will be used.
+    try {
+      const browserLang = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+      const fn = window.TrailCoachDictation && window.TrailCoachDictation.buildDictationLangs;
+      if (fn) {
+        const legacy = localStorage.getItem("voiceLang");
+        const list = fn({ browserLang, storedLangs: null, legacyLang: legacy });
+        input.value = list.join(", ");
+      }
+    } catch {}
+  }
+  btn.onclick = () => {
+    status.textContent = ""; status.style.color = "var(--muted)";
+    const raw = input.value.trim();
+    const parts = raw ? raw.split(/[,\s]+/).map(s => s.trim()).filter(Boolean) : [];
+    try {
+      if (parts.length) {
+        localStorage.setItem("voiceLangs", JSON.stringify(parts));
+      } else {
+        // Empty = reset to browser default; clear stored list and legacy choice.
+        localStorage.removeItem("voiceLangs");
+        localStorage.removeItem("voiceLang");
+      }
+      // Refresh the live mic toggle if present.
+      if (window.TrailCoachDictation && typeof window.TrailCoachDictation.refresh === "function") {
+        window.TrailCoachDictation.refresh();
+      }
+      status.style.color = "var(--done)"; status.textContent = "Saved ✓";
+    } catch (e) {
+      status.style.color = "var(--missed)"; status.textContent = e.message || "Could not save";
+    }
+  };
 }

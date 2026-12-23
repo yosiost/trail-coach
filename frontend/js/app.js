@@ -703,22 +703,95 @@ inputEl.addEventListener("keydown", e => {
 });
 
 // ── Voice dictation (browser Web Speech API) ─────────────────────────────────
-// One language at a time (the API can't mix): tap the small EN/עב button to
-// switch; the choice is remembered. Hidden on browsers without the API
-// (e.g. Firefox). Chrome transcribes on Google's servers, Safari on Apple's
+// One language at a time (the API can't mix): tap the language button to cycle
+// the configured list; the choice is remembered. Hidden on browsers without the
+// API (e.g. Firefox). Chrome transcribes on Google's servers, Safari on Apple's
 // or on-device; nothing goes through this app's server until you send.
+function dictationLangLabel(code) {
+  const tag = String(code || "").trim().split(/[-_]/)[0];
+  return (tag || "EN").slice(0, 3).toUpperCase();
+}
+
+function buildDictationLangs({ browserLang, storedLangs, legacyLang } = {}) {
+  const norm = (v) => {
+    const s = String(v || "").trim().replace(/_/g, "-");
+    return s;
+  };
+  const dedupe = (list) => {
+    const out = [];
+    const seen = new Set();
+    for (const item of list) {
+      const code = norm(item);
+      if (!code) continue;
+      const key = code.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(code);
+    }
+    return out;
+  };
+
+  if (Array.isArray(storedLangs) && storedLangs.length) {
+    const list = dedupe(storedLangs);
+    if (list.length) return list;
+  }
+
+  const legacy = norm(legacyLang);
+  if (legacy) {
+    // Preserve existing EN/HE installs (and the legacy choice) while keeping
+    // both languages available, as before.
+    const base = ["en-US", "he-IL"];
+    return dedupe([legacy, ...base]);
+  }
+
+  const browser = norm(browserLang);
+  const list = dedupe([browser, "en-US"]);
+  return list.length ? list : ["en-US"];
+}
+
+// Exposed for tests (no bundler/node runtime in prod).
+const _td = { buildDictationLangs, dictationLangLabel };
+if (typeof window !== "undefined") window.TrailCoachDictation = _td;
+if (typeof globalThis !== "undefined") globalThis.TrailCoachDictation = _td;
+
 (function setupVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
-  const LANGS = [{ code: "en-US", label: "EN" }, { code: "he-IL", label: "עב" }];
   const group = document.getElementById("voice-group");
   const mic   = document.getElementById("voice-mic");
   const langB = document.getElementById("voice-lang");
-  let langIdx = 0;
-  try { langIdx = Math.max(0, LANGS.findIndex(l => l.code === localStorage.getItem("voiceLang"))); } catch {}
   let rec = null, base = "", finalText = "", discard = false, restart = false;
 
-  const showLang = () => { langB.textContent = LANGS[langIdx].label; };
+  function readLangs() {
+    let storedLangs = null;
+    let legacyLang = null;
+    try {
+      const raw = localStorage.getItem("voiceLangs");
+      if (raw) storedLangs = JSON.parse(raw);
+    } catch {}
+    try { legacyLang = localStorage.getItem("voiceLang"); } catch {}
+    const browserLang = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+    return buildDictationLangs({ browserLang, storedLangs, legacyLang });
+  }
+
+  let LANGS = readLangs().map(code => ({ code, label: dictationLangLabel(code) }));
+  let langIdx = 0;
+  function syncLangIdx() {
+    let preferred = null;
+    try { preferred = localStorage.getItem("voiceLang"); } catch {}
+    const idx = LANGS.findIndex(l => l.code.toLowerCase() === String(preferred || "").toLowerCase());
+    langIdx = idx >= 0 ? idx : 0;
+  }
+  syncLangIdx();
+
+  const showLang = () => { if (LANGS[langIdx]) langB.textContent = LANGS[langIdx].label; };
+  function refreshLangs() {
+    const next = readLangs().map(code => ({ code, label: dictationLangLabel(code) }));
+    if (next.length) LANGS = next;
+    syncLangIdx();
+    showLang();
+  }
+  window.TrailCoachDictation.refresh = refreshLangs;
   showLang();
   group.hidden = false;
 
