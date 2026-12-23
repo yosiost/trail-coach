@@ -19,7 +19,8 @@ def test_system_message_cached_on_allowlisted_providers(monkeypatch, provider):
     msg = llm.system_message("base", "ctx")
     assert msg["role"] == "system"
     assert msg["content"] == [
-        {"type": "text", "text": "base\n\nctx", "cache_control": {"type": "ephemeral"}}
+        {"type": "text", "text": "base", "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "\n\nctx", "cache_control": {"type": "ephemeral"}},
     ]
 
 
