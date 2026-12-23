@@ -118,6 +118,7 @@ def test_request_orders_stable_parts_first_within_four_breakpoints(fake):
     body = fake.bodies[0]
     base, stable, changing = (b["text"] for b in body["system"])
     assert "## Language" in base
+    assert stable.lstrip().startswith("## Live training data: athlete profile and coach notes\n\n")
     assert "zebra-note" in stable and "zebra-profile" in stable and "Today: Tue" not in stable
     assert "Today: Tuesday" in changing and "zebra" not in changing
     marked = [b for b in body["tools"] + body["system"] if "cache_control" in b]

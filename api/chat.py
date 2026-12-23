@@ -800,6 +800,11 @@ _STABLE_CONTEXT_HEADINGS = (
 )
 
 
+# The stable part is sent before the "## Live training data" heading of the
+# changing part, so it needs its own. Constant text, so caching is unaffected.
+_STABLE_CONTEXT_TITLE = "## Live training data: athlete profile and coach notes"
+
+
 def split_context(ctx: str | None) -> tuple[str | None, str | None]:
     """(stable, changing) parts of the live context, so the stable part can be
     sent ahead of the changing one and stay cached."""
@@ -812,6 +817,8 @@ def split_context(ctx: str | None) -> tuple[str | None, str | None]:
 
 def _system_message(base: str, ctx: str | None) -> dict:
     stable, changing = split_context(ctx)
+    if stable:
+        stable = f"{_STABLE_CONTEXT_TITLE}\n\n{stable}"
     return llm.system_message(base, changing, stable=stable)
 
 

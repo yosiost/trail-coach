@@ -4,6 +4,11 @@ headers.
 Observed at httpx.Client.send, so it sees retries made by LiteLLM and by a
 provider SDK alike. Recording is per thread and only active inside record().
 Never records URLs, request or response bodies, or error messages.
+
+Limit: with LLM_PROVIDER=gemini and stream=True no attempts are recorded (seen in
+QA's local test of PR #38), probably because LiteLLM sends the request only when
+the stream is first read, after record() has exited. An empty list there does not
+mean no request was made.
 """
 from __future__ import annotations
 
