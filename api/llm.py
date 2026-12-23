@@ -119,6 +119,11 @@ def with_cache_control(tools: list[dict]) -> list[dict]:
     return tools
 
 
+# completion() passes no thinking/reasoning parameter; recorded in chat metrics.
+# Update this if it ever does.
+THINKING_SETTING = "not_set"
+
+
 def completion(messages: list[dict], tools: list[dict], max_tokens: int, stream: bool = False):
     """Call the configured model. Returns a ModelResponse (stream=False) or an
     iterable stream wrapper (stream=True), both in OpenAI-normalized shape."""

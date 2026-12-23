@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timezone
 from datetime import date as date_cls
 from pathlib import Path
+from api import metrics as chat_metrics
 from api import llm
 from api.strava import update_plan_rows, fetch_activity_laps, get_this_week, activity_source
 from api.db import (
@@ -888,6 +889,7 @@ def _traced_dispatch(rnd: dict, name: str, raw_args) -> tuple[str, dict]:
     text = str(result)
     rnd["tools"].append({
         "name": name, "args": args, "ms": round((time.perf_counter() - t) * 1000),
+        "result_bytes": len(text.encode("utf-8", "replace")),
         "result": text if len(text) <= _TRACE_RESULT_CHARS else text[:_TRACE_RESULT_CHARS] + " …[truncated]",
     })
     return result, flags
@@ -910,13 +912,15 @@ def _finish_trace(trace: dict, reply: str) -> None:
 
 
 def chat(messages: list[dict], context: str | None = None, persona: str = "coach",
-         meta: dict | None = None) -> dict:
+         meta: dict | None = None, metrics: chat_metrics.TurnMetrics | None = None) -> dict:
     base, ctx = build_system(persona, context)
     sent = _windowed(messages)
     convo = [llm.system_message(base, ctx)] + sent
     tools = llm.with_cache_control(llm.to_openai_tools(TOOLS))
     plan_updated = goal_updated = fuel_updated = False
     trace = _new_trace(persona, base, ctx, sent, meta)
+    if metrics:
+        metrics.attach(trace, tools)
 
     while True:
         rnd: dict = {"tools": []}
@@ -925,6 +929,7 @@ def chat(messages: list[dict], context: str | None = None, persona: str = "coach
         response = llm.completion(convo, tools, max_tokens=8192)
         rnd["llm_ms"] = round((time.perf_counter() - t) * 1000)
         rnd["usage"] = _usage(response)
+        rnd["tokens"] = chat_metrics.token_usage(response)
         msg = response.choices[0].message
         tool_calls = getattr(msg, "tool_calls", None)
         rnd["text"] = msg.content or ""
@@ -994,6 +999,7 @@ def _sse(obj: dict) -> str:
 def chat_stream(
     messages: list[dict], context: str | None = None, persona: str = "coach",
     on_plan_updated=None, on_goal_updated=None, meta: dict | None = None,
+    metrics: chat_metrics.TurnMetrics | None = None,
 ):
     """Generator yielding SSE-formatted chunks. Streams assistant text; when the
     model calls tools the round is executed and the loop continues."""
@@ -1003,6 +1009,8 @@ def chat_stream(
     tools = llm.with_cache_control(llm.to_openai_tools(TOOLS))
     plan_updated = goal_updated = fuel_updated = False
     trace = _new_trace(persona, base, ctx, sent, meta)
+    if metrics:
+        metrics.attach(trace, tools)
 
     while True:
         rnd: dict = {"tools": []}
@@ -1027,10 +1035,18 @@ def chat_stream(
             usage = _usage(chunk)
             if usage and usage.get("prompt"):
                 rnd["usage"] = usage
+            tokens = chat_metrics.token_usage(chunk)
+            if tokens:
+                rnd["tokens"] = tokens
             if not chunk.choices:  # usage-only final chunk
                 continue
             delta = chunk.choices[0].delta
             text = getattr(delta, "content", None)
+            # ttft_ms above is the first chunk, which can be empty; this is the
+            # first chunk carrying output (text, thinking or a tool call).
+            if "first_token_ms" not in rnd and (
+                    text or getattr(delta, "reasoning_content", None) or getattr(delta, "tool_calls", None)):
+                rnd["first_token_ms"] = round((time.perf_counter() - t) * 1000)
             if text:
                 content_parts.append(text)
                 yield _sse({"token": text})
