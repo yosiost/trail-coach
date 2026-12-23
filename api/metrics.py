@@ -4,7 +4,9 @@ Each turn writes one `chat_turn_metrics {json}` line to stdout (visible in the
 host's logs) and is kept, for the last MAX_TURNS turns, in memory for
 /api/debug/chat-metrics (gunicorn runs one worker, see gunicorn.conf.py).
 
-Records hold sizes, timings and fixed labels only — never message text, prompt
+Each model call also lists its HTTP attempts (see api/llm_attempts.py).
+
+Records hold sizes, timings, fixed labels, HTTP statuses and rate-limit headers only — never message text, prompt
 text, tool arguments or results, or error messages.
 
 `*_ms` are wall-clock milliseconds. `input_tokens` is what LiteLLM reports as
@@ -129,7 +131,13 @@ class TurnMetrics:
             tools = rnd.get("tools", [])
             tool_result_bytes += sum(t.get("result_bytes", 0) for t in tools)
             usage = rnd.get("tokens") or {}
+            request = rnd.get("request") or {}
+            attempts = request.get("attempts") or []
             calls.append({
+                "client_load_ms": request.get("client_load_ms"),
+                "attempts": len(attempts) or None,
+                "retries": len(attempts) - 1 if attempts else None,
+                "http_attempts": attempts,
                 "time_to_first_token_ms": rnd.get("first_token_ms"),
                 "total_ms": rnd.get("llm_ms"),
                 "tool_ms": sum(t.get("ms", 0) for t in tools),

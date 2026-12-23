@@ -17,7 +17,12 @@ here to the OpenAI function-calling schema that LiteLLM normalizes on.
 
 from __future__ import annotations
 
+import json
 import os
+import sys
+import time
+
+from api import llm_attempts
 
 # litellm is imported lazily (it's a heavy import) so the app — and the test
 # suite — can import this module without the LLM stack installed. It's only
@@ -94,17 +99,23 @@ def to_openai_tools(tools: list[dict]) -> list[dict]:
     ]
 
 
-def system_message(base: str, context: str | None) -> dict:
-    """Build the system message. Plain string on providers without documented
-    cache_control support (unchanged from before); a single cache_control-marked
-    content block on providers that do, so the ~5K-token system+context prefix
-    (mostly static turn-to-turn) is cached instead of re-billed every request."""
-    text = base if not context else f"{base}\n\n{context}"
-    if cache_control_enabled():
-        return {"role": "system", "content": [
-            {"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}
-        ]}
-    return {"role": "system", "content": text}
+def system_message(base: str, context: str | None, stable: str | None = None) -> dict:
+    """Build the system message, ordered from least to most often changing:
+    `base` (persona, course, language and format), `stable` (coach notes,
+    athlete profile), then `context` (today, goal, week, plan).
+
+    On providers with cache_control support each part is its own marked block,
+    so a change in a later part still reads the earlier ones from cache. With
+    the tools breakpoint this uses all 4 that Anthropic allows. Plain string
+    elsewhere."""
+    parts = [p for p in (base, stable, context) if p]
+    if not cache_control_enabled():
+        return {"role": "system", "content": "\n\n".join(parts)}
+    return {"role": "system", "content": [
+        {"type": "text", "text": text if i == 0 else f"\n\n{text}",
+         "cache_control": {"type": "ephemeral"}}
+        for i, text in enumerate(parts)
+    ]}
 
 
 def with_cache_control(tools: list[dict]) -> list[dict]:
@@ -124,17 +135,43 @@ def with_cache_control(tools: list[dict]) -> list[dict]:
 THINKING_SETTING = "not_set"
 
 
-def completion(messages: list[dict], tools: list[dict], max_tokens: int, stream: bool = False):
+def log_settings() -> None:
+    """Write the retry and timeout settings in effect to stdout, once at startup.
+    Also loads litellm, so the first chat turn does not wait for the import.
+    The timeout actually applied to a request is in the chat metrics (timeout_s)."""
+    try:
+        from importlib.metadata import version
+        lib = _litellm()
+        settings = {
+            "litellm_version": version("litellm"),
+            "num_retries": lib.num_retries,
+            "sdk_default_max_retries": getattr(lib.constants, "DEFAULT_MAX_RETRIES", None),
+            "request_timeout_s": lib.request_timeout,
+        }
+        sys.stdout.write(f"llm_settings {json.dumps(settings)}\n")
+        sys.stdout.flush()
+    except Exception as e:
+        sys.stdout.write(f"llm_settings unavailable: {type(e).__name__}\n")
+
+
+def completion(messages: list[dict], tools: list[dict], max_tokens: int, stream: bool = False,
+               stats: dict | None = None):
     """Call the configured model. Returns a ModelResponse (stream=False) or an
-    iterable stream wrapper (stream=True), both in OpenAI-normalized shape."""
-    return _litellm().completion(
-        model=model_string(),
-        messages=messages,
-        tools=tools,
-        max_tokens=max_tokens,
-        stream=stream,
-        # Ask for token usage on the final stream chunk (dropped by providers
-        # that don't support it). Callers must tolerate a chunk with no choices.
-        **({"stream_options": {"include_usage": True}} if stream else {}),
-        **_auth_kwargs(),
-    )
+    iterable stream wrapper (stream=True), both in OpenAI-normalized shape.
+    If `stats` is given it is filled with "client_load_ms" and "attempts"."""
+    stats = {} if stats is None else stats
+    start = time.perf_counter()
+    lib = _litellm()
+    stats["client_load_ms"] = round((time.perf_counter() - start) * 1000)
+    with llm_attempts.record(stats.setdefault("attempts", [])):
+        return lib.completion(
+            model=model_string(),
+            messages=messages,
+            tools=tools,
+            max_tokens=max_tokens,
+            stream=stream,
+            # Ask for token usage on the final stream chunk (dropped by providers
+            # that don't support it). Callers must tolerate a chunk with no choices.
+            **({"stream_options": {"include_usage": True}} if stream else {}),
+            **_auth_kwargs(),
+        )

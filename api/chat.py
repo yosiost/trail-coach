@@ -792,6 +792,29 @@ def build_system(persona: str, context: str | None) -> tuple[str, str | None]:
     return base, ctx
 
 
+# Headings of the context sections that rarely change; server.build_context()
+# puts them last.
+_STABLE_CONTEXT_HEADINGS = (
+    "\n\nPersisted coach observations (most recent first):\n",
+    "\n\nAthlete knowledge base (",
+)
+
+
+def split_context(ctx: str | None) -> tuple[str | None, str | None]:
+    """(stable, changing) parts of the live context, so the stable part can be
+    sent ahead of the changing one and stay cached."""
+    cuts = [i for i in (ctx.find(h) for h in _STABLE_CONTEXT_HEADINGS) if i >= 0] if ctx else []
+    if not cuts:
+        return None, ctx
+    cut = min(cuts)
+    return ctx[cut:].lstrip("\n"), ctx[:cut]
+
+
+def _system_message(base: str, ctx: str | None) -> dict:
+    stable, changing = split_context(ctx)
+    return llm.system_message(base, changing, stable=stable)
+
+
 def _parse_args(raw) -> dict:
     """Tool-call arguments arrive as a JSON string (OpenAI) or already a dict."""
     if isinstance(raw, dict):
@@ -915,7 +938,7 @@ def chat(messages: list[dict], context: str | None = None, persona: str = "coach
          meta: dict | None = None, metrics: chat_metrics.TurnMetrics | None = None) -> dict:
     base, ctx = build_system(persona, context)
     sent = _windowed(messages)
-    convo = [llm.system_message(base, ctx)] + sent
+    convo = [_system_message(base, ctx)] + sent
     tools = llm.with_cache_control(llm.to_openai_tools(TOOLS))
     plan_updated = goal_updated = fuel_updated = False
     trace = _new_trace(persona, base, ctx, sent, meta)
@@ -926,7 +949,8 @@ def chat(messages: list[dict], context: str | None = None, persona: str = "coach
         rnd: dict = {"tools": []}
         trace["rounds"].append(rnd)
         t = time.perf_counter()
-        response = llm.completion(convo, tools, max_tokens=8192)
+        rnd["request"] = {}
+        response = llm.completion(convo, tools, max_tokens=8192, stats=rnd["request"])
         rnd["llm_ms"] = round((time.perf_counter() - t) * 1000)
         rnd["usage"] = _usage(response)
         rnd["tokens"] = chat_metrics.token_usage(response)
@@ -1005,7 +1029,7 @@ def chat_stream(
     model calls tools the round is executed and the loop continues."""
     base, ctx = build_system(persona, context)
     sent = _windowed(messages)
-    convo = [llm.system_message(base, ctx)] + sent
+    convo = [_system_message(base, ctx)] + sent
     tools = llm.with_cache_control(llm.to_openai_tools(TOOLS))
     plan_updated = goal_updated = fuel_updated = False
     trace = _new_trace(persona, base, ctx, sent, meta)
@@ -1019,7 +1043,8 @@ def chat_stream(
         yield _sse({"status": "Thinking" if n == 1 else "Thinking about the results", "id": f"r{n}"})
         t = time.perf_counter()
         last_sent = time.monotonic()
-        stream = llm.completion(convo, tools, max_tokens=16384, stream=True)
+        rnd["request"] = {}
+        stream = llm.completion(convo, tools, max_tokens=16384, stream=True, stats=rnd["request"])
         content_parts: list[str] = []
         slots: dict[int, dict] = {}  # tool-call index -> accumulating {id, name, args}
 
