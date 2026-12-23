@@ -20,8 +20,9 @@ from api.strava import (
 )
 from api.chat import (
     chat as ai_chat, chat_stream as ai_chat_stream, load_course,
-    seed_course_blob_from_file, course_source,
+    seed_course_blob_from_file, course_source, PERSONAS,
 )
+from api import metrics as chat_metrics
 from api import onboarding
 from api import persona
 from api import planner
@@ -754,9 +755,12 @@ def chat():
     persona  = body.get("persona", "coach")
     if not messages or messages[-1].get("role") != "user":
         return jsonify({"error": "no user message"}), 400
+    turn_metrics = chat_metrics.TurnMetrics(persona, PERSONAS, stream=False)
+    error = None
     try:
         context, meta = _context_with_meta()
-        result  = ai_chat(messages, context=context, persona=persona, meta=meta)
+        turn_metrics.context(meta)
+        result  = ai_chat(messages, context=context, persona=persona, meta=meta, metrics=turn_metrics)
         if result["plan_updated"] or result.get("goal_updated"):
             _invalidate_context_cache()
         return jsonify({
@@ -765,7 +769,10 @@ def chat():
             "goal_updated": result.get("goal_updated", False),
         })
     except Exception as e:
+        error = e
         return jsonify({"error": str(e)}), 500
+    finally:
+        turn_metrics.finish(error)
 
 
 @app.post("/api/chat/stream")
@@ -784,20 +791,27 @@ def chat_stream():
     if not turns.valid_id(turn_id):
         turn_id = uuid.uuid4().hex
 
+    turn_metrics = chat_metrics.TurnMetrics(persona, PERSONAS, stream=True)
+
     def generate():
+        error = None
         try:
             # Built inside the stream so the chat shows this step right away;
             # it can take seconds (Garmin poll, plan + knowledge base reads).
             yield f"data: {json.dumps({'status': 'Reading your training data', 'id': 'ctx'})}\n\n"
             context, meta = _context_with_meta()
+            turn_metrics.context(meta)
             yield from ai_chat_stream(
-                messages, context=context, persona=persona, meta=meta,
+                messages, context=context, persona=persona, meta=meta, metrics=turn_metrics,
                 on_plan_updated=_invalidate_context_cache,
                 on_goal_updated=_invalidate_context_cache,
             )
         except Exception as e:
+            error = e
             logging.exception("chat stream failed: %s", e)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
+        finally:
+            turn_metrics.finish(error)
 
     return _sse_response(turns.follow(turns.start(turn_id, generate)))
 
@@ -838,6 +852,13 @@ def chat_debug():
         trace = {"preview": True, "persona": persona, "model": chat_mod.llm.model_string(),
                  "system": base, "context": ctx or "", "messages": [], "rounds": [], **meta}
     return jsonify(trace)
+
+
+@app.get("/api/debug/chat-metrics")
+@login_required
+def chat_metrics_recent():
+    """Sizes and timings of the last chat turns (see api/metrics.py)."""
+    return jsonify({"turns": chat_metrics.recent()})
 
 
 @app.get("/api/sessions")
