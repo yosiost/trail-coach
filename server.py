@@ -26,6 +26,8 @@ from api import metrics as chat_metrics
 from api import onboarding
 from api import persona
 from api import planner
+from api import today as today_view
+from api import wellness
 from api import turns
 from api.auth import login_required, init_auth
 from api.athlete_time import DEFAULT_ATHLETE_TZ, get_athlete_timezone_name, athlete_today
@@ -37,7 +39,7 @@ from api.db import (
     sync_course_data, init_race_fuel, get_race_fuel,
     heal_onboarded_flag, is_onboarded, get_active_race_id,
     list_races, set_active_race_id, get_goal_by_id, copy_race_data,
-    get_config_blob, set_config_blob,
+    get_config_blob, set_config_blob, get_wellness,
 )
 
 app = Flask(__name__, static_folder="frontend", static_url_path="")
@@ -70,6 +72,8 @@ if os.environ.get("SEED_DEMO_DATA", "").strip().lower() in ("1", "true", "yes", 
     init_race_fuel()
     sync_course_data()  # heal seeded DBs when course facts change
     onboarding.seed_demo_blobs()  # example plan + course so the demo isn't empty
+    if wellness.demo_enabled():
+        wellness.seed_demo(athlete_today())
 seed_plan_blob_from_file()    # onboarding PR B: migrate the legacy plan CSV into the DB (once)
 seed_course_blob_from_file()  # onboarding PR B: migrate the legacy course JSON into the DB (once)
 heal_onboarded_flag()  # mark already-configured installs onboarded (skip the setup wizard)
@@ -174,6 +178,8 @@ def strava_webhook_event():
             this_week, err = fetch_activities(start, end)
             logging.info("Webhook: this_week fetched %d activities, error=%s", len(this_week), err)
             _activity_cache["this_week"] = this_week
+            _activity_cache["fetch_error"] = err
+            _activity_cache["fetch_failed"] = bool(err)
             _activity_cache["refreshed_at"] = athlete_today().isoformat()
             _activity_cache["refreshed_ts"] = time.time()
             _activity_cache["week_start"] = start.isoformat()
@@ -208,6 +214,8 @@ def _refresh_cache_now() -> str | None:
             _activity_cache["this_week"] = this_week
             _activity_cache["refreshed_at"] = athlete_today().isoformat()
             _activity_cache["week_start"] = start.isoformat()
+            _activity_cache["fetch_failed"] = bool(err)  # this_week is unknown, not empty
+        _activity_cache["fetch_error"] = err
         _activity_cache["refreshed_ts"] = time.time()
         _save_cache(_activity_cache)
         return err
@@ -274,6 +282,94 @@ def week():
         except Exception as e:
             logging.exception("get_this_week (legacy) failed: %s", e)
             return jsonify({"error": str(e)}), 500
+
+
+_range_cache: dict = {}  # (source, start, end) -> (fetched_at, activities, error)
+
+
+def _range_activities(start: date, end: date) -> tuple[list[dict], str | None]:
+    key = (activity_source(), start.isoformat(), end.isoformat())
+    hit = _range_cache.get(key)
+    if hit and time.time() - hit[0] < ACTIVITY_POLL_SECONDS:
+        return hit[1], hit[2]
+    activities, err = fetch_activities(start, end)
+    for old in [k for k, v in _range_cache.items() if time.time() - v[0] >= ACTIVITY_POLL_SECONDS]:
+        _range_cache.pop(old, None)
+    if not err:  # a failure is retried on the next request
+        _range_cache[key] = (time.time(), activities, err)
+    return activities, err
+
+
+@app.get("/api/today")
+@login_required
+def today_dashboard():
+    try:
+        today = athlete_today()
+        force = request.args.get("force") == "1"
+        start, end = week_bounds(False)
+        source = activity_source()
+        if force:
+            _range_cache.clear()
+            _refresh_cache_now()
+        else:
+            _refresh_if_stale()
+
+        # Wellness follows the activity sync's cadence. It is pulled here and not
+        # in _refresh_cache_now, which the chat context also runs.
+        if source == "garmin":
+            try:
+                wellness.sync(today, 0 if force else ACTIVITY_POLL_SECONDS)
+            except Exception as e:
+                logging.exception("wellness sync failed: %s", e)
+        elif wellness.demo_enabled():
+            wellness.seed_demo(today)
+
+        current = history = None
+        errors = []
+        if source != "none":
+            if _activity_cache.get("week_start") == start.isoformat():
+                current = None if _activity_cache.get("fetch_failed") else _activity_cache.get("this_week")
+                errors.append(_activity_cache.get("fetch_error"))
+            else:
+                activities, err = _range_activities(start, end)
+                current = None if err else activities
+                errors.append(err)
+            activities, err = _range_activities(
+                start - timedelta(weeks=today_view.AVERAGE_WEEKS), start - timedelta(days=1))
+            history = None if err else activities
+            errors.append(err)
+
+        since = today - timedelta(days=wellness.BASELINE_NIGHTS)
+        rows = get_wellness(since.isoformat(), today.isoformat())
+        state = wellness.sync_state() if source == "garmin" else {}
+
+        today_plan = today_view.day_plan(today, start)
+        yesterday = today - timedelta(days=1)
+        yesterday_source = current if yesterday >= start else history
+        return jsonify({
+            "today": today.isoformat(),
+            "recovery": wellness.recovery_view(rows, today),
+            "wellness": {
+                "connected": source == "garmin",
+                "demo": any(r["source"] == "demo" for r in rows),
+                "has_data": bool(rows),
+                "missing": state.get("missing") or [],
+                "error": state.get("error"),
+            },
+            "plan": {
+                "today": today_plan,
+                "tomorrow": today_view.day_plan(today + timedelta(days=1), start),
+                "run_done": today_view.run_done(today_plan, current or []),
+            },
+            "yesterday": None if yesterday_source is None
+                         else today_view.yesterday_runs(today, yesterday_source),
+            "week": today_view.week_totals(start, current, history),
+            "activity_source": source,
+            "activity_error": next((e for e in errors if e), None),
+        })
+    except Exception as e:
+        logging.exception("today endpoint failed: %s", e)
+        return jsonify({"error": str(e)}), 500
 
 
 @app.get("/api/plan")

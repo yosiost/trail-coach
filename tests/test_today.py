@@ -1,0 +1,312 @@
+"""Today tab: wellness parser, bands and ratings, sync, and missing data."""
+import io
+import urllib.error
+from datetime import date, timedelta
+
+import pytest
+
+from api import db, garmin_personal, today as today_view, wellness
+
+TODAY = date(2026, 12, 25)
+
+
+def _night(day, asleep=27000, score=85):
+    # Field names as in real Personal API responses (via ultra-coach); values made up.
+    night = {"calendarDate": day, "sleepTimeSeconds": asleep,
+             "sleepStartTimestampGMT": 1_790_000_000_000,
+             "sleepStartTimestampLocal": 1_790_007_200_000, "awakeSleepSeconds": 900}
+    if score is not None:
+        night["sleepScores"] = {"overall": {"value": score, "qualifierKey": "GOOD"}}
+    return night
+
+
+def _hrv(day, avg=70, status="BALANCED"):
+    return {"calendarDate": day, "weeklyAvg": 68, "lastNightAvg": avg, "status": status}
+
+
+def _daily(day, resting=45):
+    return {"calendarDate": day, "heartRate": {"minValue": 40, "maxValue": 150, "restingValue": resting}}
+
+
+def _rows(metric, values, last=None, end=TODAY):
+    """`values` on the nights before `end`, then `last` on `end`."""
+    rows = [{"night": (end - timedelta(days=len(values) - i)).isoformat(),
+             "metric": metric, "value": v, "value_text": None} for i, v in enumerate(values)]
+    if last is not None:
+        rows.append({"night": end.isoformat(), "metric": metric, "value": last, "value_text": None})
+    return rows
+
+
+# ── Parser ──────────────────────────────────────────────────────────────────
+
+def test_parser_one_full_night():
+    rows = wellness.parse_personal_api_wellness(
+        [_night("2026-10-01")], {"hrvSummaries": [_hrv("2026-10-01")]}, {"data": [_daily("2026-10-01")]})
+    got = {r["metric"]: r["value"] if r["value"] is not None else r["value_text"] for r in rows}
+    assert got == {"sleep_duration": 27000, "sleep_score": 85, "hrv_rmssd": 70,
+                   "hrv_status": "BALANCED", "resting_hr": 45}
+    assert {r["night"] for r in rows} == {"2026-10-01"}
+
+
+def test_parser_missing_or_non_numeric_gives_no_reading():
+    rows = wellness.parse_personal_api_wellness(
+        [_night("2026-10-01", asleep=0, score=None), _night("2026-10-02", asleep="7h", score=True)],
+        {"hrvSummaries": [_hrv("2026-10-01", avg=None, status=None), _hrv("not-a-date")]},
+        {"data": [_daily("2026-10-01", resting=None), _daily(None)]})
+    assert rows == []
+
+
+@pytest.mark.parametrize("payloads", [
+    (None, None, None),
+    ({"error": "x"}, {"hrvSummaries": "x"}, {"data": [None, 3]}),
+    ([], [], []),
+])
+def test_parser_odd_responses(payloads):
+    assert wellness.parse_personal_api_wellness(*payloads) == []
+
+
+# ── Bands and ratings ───────────────────────────────────────────────────────
+
+BASE = [50.0, 54.0] * 7  # mean 52, population SD 2
+
+
+@pytest.mark.parametrize("value,higher_is_worse,expected", [
+    (52, False, "normal"), (50, False, "normal"), (49.9, False, "watch"),
+    (48, False, "watch"), (47.9, False, "off"), (70, False, "normal"),
+    (54, True, "normal"), (55, True, "watch"), (57, True, "off"), (30, True, "normal"),
+])
+def test_rating_counts_only_the_worse_side(value, higher_is_worse, expected):
+    assert wellness.rating(value, BASE, higher_is_worse) == expected
+
+
+def test_no_band_or_rating_under_two_weeks():
+    assert wellness.normal_band(BASE[:13]) is None
+    assert wellness.rating(40, BASE[:13], False) is None
+    assert wellness.rating(None, BASE, False) is None
+
+
+def test_flat_baseline():
+    assert wellness.rating(45, [45] * 14, True) == "normal"
+    assert wellness.rating(46, [45] * 14, True) == "off"
+
+
+def test_hrv_band_is_on_the_log_scale():
+    band = wellness.normal_band([40.0, 90.0] * 7, log_scale=True)
+    assert band == {"mean": 60.0, "low": 40.0, "high": 90.0}  # geometric mean
+    assert wellness.normal_band([0.0] * 14, log_scale=True) is None
+
+
+def test_view_excludes_last_night_from_its_own_normal():
+    view = wellness.recovery_view(_rows("resting_hr", BASE, last=80), TODAY)
+    m = view["metrics"]["resting_hr"]
+    assert m["value"] == 80 and m["normal"]["mean"] == 52 and m["rating"] == "off"
+    assert m["series"][-1] == {"date": TODAY.isoformat(), "value": 80}
+
+
+def test_view_never_shows_an_older_night_as_last_night():
+    view = wellness.recovery_view(_rows("sleep_score", BASE), TODAY)
+    m = view["metrics"]["sleep_score"]
+    assert m["value"] is None and m["rating"] is None and m["series"]
+    assert view["metrics"]["hrv_rmssd"]["series"] == []
+
+
+@pytest.mark.parametrize("status,expected", [
+    ("BALANCED", "normal"), ("UNBALANCED", "watch"), ("LOW", "off"), ("POOR", "off"),
+    ("NONE", "off"),  # unknown label: our own band applies
+])
+def test_garmin_hrv_status_sets_the_light(status, expected):
+    rows = _rows("hrv_rmssd", BASE, last=30) + [
+        {"night": TODAY.isoformat(), "metric": "hrv_status", "value": None, "value_text": status}]
+    assert wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]["rating"] == expected
+
+
+# ── Storage and sync ────────────────────────────────────────────────────────
+
+def _fake_garmin(monkeypatch, calls, forbidden=(), token_status=None):
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "k")
+
+    def http(code):
+        return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO())
+
+    def token():
+        if token_status:
+            raise http(token_status)
+        return "t"
+
+    def get(path, params):
+        calls.append((path, dict(params)))
+        if any(f in path for f in forbidden):
+            raise http(403)
+        day = TODAY.isoformat()
+        if "sleep" in path:
+            return [_night(day)]
+        if "hrv" in path:
+            return {"hrvSummaries": [_hrv(day)]}
+        return {"data": [_daily(day)]}
+
+    monkeypatch.setattr(garmin_personal, "_get_access_token", token)
+    monkeypatch.setattr(garmin_personal, "_get_json", get)
+
+
+def _sleep_ranges(calls):
+    return [(p["startDate"], p["endDate"]) for path, p in calls if "sleep" in path]
+
+
+def test_first_sync_backfills_28_days_then_only_recent(monkeypatch):
+    calls = []
+    _fake_garmin(monkeypatch, calls)
+    wellness.sync(TODAY)
+    ranges = _sleep_ranges(calls)
+    assert ranges[0][0] == "2026-11-27" and ranges[-1][1] == "2026-12-25"
+    assert all((date.fromisoformat(b) - date.fromisoformat(a)).days < 28 for a, b in ranges)
+
+    calls.clear()
+    wellness.sync(TODAY, max_age_s=900)
+    assert calls == []  # recent enough
+    wellness.sync(TODAY)
+    assert _sleep_ranges(calls) == [("2026-12-23", "2026-12-25")]
+    assert len(db.get_wellness("2026-01-01", "2026-12-31")) == 5  # one per night per metric
+
+
+def test_missing_permission_is_recorded_and_backfill_retried(monkeypatch):
+    calls = []
+    _fake_garmin(monkeypatch, calls, forbidden=("hrv-service",))
+    wellness.sync(TODAY)
+    state = wellness.sync_state()
+    assert state["missing"] == ["HRV"] and state["error"] is None and state["through"] is None
+    assert {r["metric"] for r in db.get_wellness("2026-01-01", "2026-12-31")} == {
+        "sleep_duration", "sleep_score", "resting_hr"}
+    calls.clear()
+    wellness.sync(TODAY)
+    assert _sleep_ranges(calls)[0][0] == "2026-11-27"
+
+
+def test_refused_key_is_not_reported_as_a_missing_permission(monkeypatch):
+    calls = []
+    _fake_garmin(monkeypatch, calls, token_status=403)
+    wellness.sync(TODAY)
+    state = wellness.sync_state()
+    assert state["missing"] == [] and "key" in state["error"] and calls == []
+
+
+def test_real_sync_removes_demo_nights(monkeypatch):
+    wellness.seed_demo(TODAY)
+    _fake_garmin(monkeypatch, [])
+    wellness.sync(TODAY)
+    assert {r["source"] for r in db.get_wellness("2026-01-01", "2026-12-31")} == {"garmin"}
+
+
+# ── Sessions, yesterday, week ───────────────────────────────────────────────
+
+# Sunday-start week of 2026-12-20; TODAY is the Friday.
+WEEK = date(2026, 12, 20)
+PLAN = """Week,Date,Day,Phase,Session,Distance_km,Vert_m,Duration_min,HR_Zone,RPE,Notes
+W1,2026-12-21,Mon,Base,Easy run,8,200,50,Z2,3,
+W1,2026-12-25,Fri,Base,Hill repeats,7,350,55,Z4,7,
+W1,2026-12-26,Sat,Base,Rest,0,0,0,,,
+W2,2026-12-27,Sun,Base,Long run,20,600,150,Z2,4,
+"""
+
+
+def _act(day, type="running", km=10.0, vert=100, minutes=60.0):
+    return {"date": day, "type": type, "name": "A", "distance_km": km,
+            "elev_gain_m": vert, "duration_min": minutes}
+
+
+def _save_plan():
+    db.create_goal("Race", "2027-03-01", 50, 2400, 1, 2, 3)
+    db.set_race_config_blob("plan_csv", PLAN)
+
+
+def test_day_plan_rest_session_next_week_and_no_plan():
+    _save_plan()
+    assert today_view.day_plan(TODAY, WEEK)["sessions"][0]["session"] == "Hill repeats"
+    rest = today_view.day_plan(TODAY + timedelta(days=1), WEEK)
+    assert rest["has_plan"] and rest["sessions"] == []
+    assert today_view.day_plan(TODAY + timedelta(days=2), WEEK)["sessions"][0]["km"] == 20
+    assert today_view.day_plan(TODAY + timedelta(days=30), WEEK)["has_plan"] is False
+
+
+def test_run_done_needs_a_run_today():
+    plan = {"date": TODAY.isoformat(), "sessions": [{"session": "Hill repeats"}]}
+    assert not today_view.run_done(plan, [_act("2026-12-24"), _act("2026-12-25", "yoga")])
+    assert today_view.run_done(plan, [_act("2026-12-25", "trail_running")])
+
+
+def test_yesterday_lists_runs_only():
+    acts = [_act("2026-12-24"), _act("2026-12-24", "cycling"), _act("2026-12-23")]
+    assert len(today_view.yesterday_runs(TODAY, acts)) == 1
+
+
+def test_week_totals_and_four_week_average():
+    _save_plan()
+    history = [_act("2026-11-22"), _act("2026-12-19"), _act("2026-11-21", km=999)]
+    totals = today_view.week_totals(WEEK, [_act("2026-12-21"), _act("2026-12-22", "cycling")], history)["totals"]
+    assert totals["km"] == {"done": 10.0, "planned": 15.0, "avg_4w": 5.0}
+    assert totals["time_min"] == {"done": 60.0, "planned": 105.0, "avg_4w": 30.0}
+    assert totals["vert_m"] == {"done": 100, "planned": 550.0, "avg_4w": 50.0}
+
+
+def test_unknown_week_numbers_are_none_not_zero():
+    totals = today_view.week_totals(WEEK, None, None)["totals"]
+    assert all(v is None for row in totals.values() for v in row.values())
+
+
+# ── Endpoint ────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def client(monkeypatch):
+    import server
+    for var in ("GARMIN_PERSONAL_API_KEY", "STRAVA_CLIENT_ID", "SEED_DEMO_DATA"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(server, "_activity_cache", {})
+    monkeypatch.setattr(server, "_range_cache", {})
+    monkeypatch.setattr(server, "_save_cache", lambda data: None)
+    monkeypatch.setattr(server, "athlete_today", lambda: TODAY)
+    monkeypatch.setattr(server, "week_bounds", lambda nxt=False: (WEEK, WEEK + timedelta(days=6)))
+    server.app.config.update(TESTING=True)
+    c = server.app.test_client()
+    c.post("/login", data={"password": "testpw"})
+    return c
+
+
+def test_today_with_nothing_connected(client):
+    data = client.get("/api/today").get_json()
+    assert data["wellness"] == {"connected": False, "demo": False, "has_data": False,
+                                "missing": [], "error": None}
+    assert data["yesterday"] is None and data["activity_source"] == "none"
+    assert data["week"]["totals"]["km"]["done"] is None
+
+
+def test_today_demo_mode_has_wellness(client, monkeypatch):
+    monkeypatch.setenv("SEED_DEMO_DATA", "1")
+    data = client.get("/api/today").get_json()
+    assert data["wellness"]["demo"] is True
+    assert all(m["value"] is not None and m["rating"] for m in data["recovery"]["metrics"].values())
+
+
+def test_today_key_without_wellness_permission_is_not_an_error(client, monkeypatch):
+    _fake_garmin(monkeypatch, [], forbidden=("sleep-service", "hrv-service", "usersummary"))
+    monkeypatch.setattr(garmin_personal, "fetch_activities", lambda s, e: ([], None))
+    r = client.get("/api/today")
+    assert r.status_code == 200
+    assert r.get_json()["wellness"]["missing"] == ["sleep", "HRV", "resting HR"]
+
+
+def test_today_failed_activity_fetch_is_unknown_not_zero(client, monkeypatch):
+    _fake_garmin(monkeypatch, [])
+    monkeypatch.setattr(garmin_personal, "fetch_activities", lambda s, e: ([], "Garmin rate limited"))
+    data = client.get("/api/today").get_json()
+    assert data["activity_error"] == "Garmin rate limited"
+    assert data["yesterday"] is None
+    assert data["week"]["totals"]["km"] == {"done": None, "planned": None, "avg_4w": None}
+
+
+def test_chat_context_does_not_read_or_fetch_wellness(client, monkeypatch):
+    import server
+    calls = []
+    _fake_garmin(monkeypatch, calls)
+    monkeypatch.setattr(garmin_personal, "fetch_activities", lambda s, e: ([], None))
+    wellness.seed_demo(TODAY)
+    context = server.build_context()
+    assert calls == [] and "HRV" not in context.split("Athlete knowledge base")[0]
