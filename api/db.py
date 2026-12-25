@@ -667,7 +667,9 @@ def upsert_wellness(rows: list[dict], source: str) -> None:
         f"INSERT INTO wellness_nights (night, metric, value, value_text, source, updated_at) "
         f"VALUES ({P},{P},{P},{P},{P},{P}) "
         f"ON CONFLICT (night, metric) DO UPDATE SET value = EXCLUDED.value, "
-        f"value_text = EXCLUDED.value_text, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at"
+        f"value_text = EXCLUDED.value_text, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at "
+        # Made-up nights never replace real ones (key removed, demo mode on).
+        f"WHERE NOT (wellness_nights.source = 'garmin' AND EXCLUDED.source = 'demo')"
     )
     with _conn() as conn:
         for r in rows:

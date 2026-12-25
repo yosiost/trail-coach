@@ -33,7 +33,7 @@ def day_plan(day: date, week_start: date) -> dict:
     sessions = [
         {"session": r["session"], "km": _num(r["km"]) or None, "vert": _num(r["vert"]) or None,
          "duration_min": _num(r["duration"]) or None, "zone": r["zone"], "notes": r["notes"]}
-        for r in rows if "REST" not in r["session"].upper()
+        for r in rows if not activity_types.is_rest(r["session"])
     ]
     return {"date": day.isoformat(), "has_plan": bool(week), "sessions": sessions}
 
@@ -73,10 +73,22 @@ def _totals(activities: list[dict], start: date, end: date) -> dict:
     }
 
 
+def _has_planned_time(row: dict) -> bool:
+    """Whether the session belongs in planned run time: anything with distance,
+    plus runs and hikes without it (an incline hike is often 0 km). Bike and
+    cross sessions don't, as "done" doesn't count rides."""
+    if activity_types.is_rest(row["session"]):
+        return False
+    if (_num(row["km"]) or 0) > 0:
+        return True
+    cats = activity_types.session_categories(row["session"])
+    return activity_types.RUN in cats and not cats & {activity_types.BIKE, activity_types.CROSS}
+
+
 def _planned(rows: list[dict]) -> dict:
     if not rows:
         return {"time_min": None, "km": None, "vert_m": None}
-    on_foot = [r for r in rows if (_num(r["km"]) or 0) > 0]
+    on_foot = [r for r in rows if _has_planned_time(r)]
     durations = [_num(r["duration"]) for r in on_foot]
     return {
         "time_min": None if any(not d for d in durations) else sum(durations),

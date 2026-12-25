@@ -177,7 +177,7 @@ def recovery_view(rows: list[dict], today: date) -> dict:
     status = str(by_metric.get("hrv_status", {}).get(night, "")).upper()
     known = status if status in HRV_STATUS_RATING else None
     metrics["hrv_rmssd"]["status"] = known
-    if known:
+    if known and metrics["hrv_rmssd"]["value"] is not None:
         metrics["hrv_rmssd"]["rating"] = HRV_STATUS_RATING[known]
     return {"night": night, "min_baseline_nights": MIN_BASELINE_NIGHTS, "metrics": metrics}
 

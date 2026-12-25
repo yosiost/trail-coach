@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from api import db, garmin_personal, today as today_view, wellness
+from api.strava import get_this_week
 
 TODAY = date(2026, 12, 25)
 
@@ -250,6 +251,54 @@ def test_week_totals_and_four_week_average():
 def test_unknown_week_numbers_are_none_not_zero():
     totals = today_view.week_totals(WEEK, None, None)["totals"]
     assert all(v is None for row in totals.values() for v in row.values())
+
+
+def test_planned_time_includes_a_hike_without_distance():
+    db.create_goal("Race", "2027-03-01", 50, 2400, 1, 2, 3)
+    db.set_race_config_blob("plan_csv", PLAN.replace(
+        "W2,2026-12-27", "W1,2026-12-24,Thu,Base,Incline hike,0,400,75,Z2,4,\n"
+        "W1,2026-12-23,Wed,Base,Easy spin,0,0,45,Z1,2,\n"
+        "W1,2026-12-22,Tue,Base,Strength,0,0,30,,,\nW2,2026-12-27"))
+    totals = today_view.week_totals(WEEK, [], [])["totals"]
+    assert totals["time_min"]["planned"] == 180.0  # 50 + 55 + the 75 min hike
+    assert totals["vert_m"]["planned"] == 950.0
+
+
+@pytest.mark.parametrize("field,value", [("Session", "Incline hike"), ("Distance_km", "4")])
+def test_overridden_session_has_unknown_duration(field, value):
+    _save_plan()
+    db.set_plan_overrides([{"date": TODAY.isoformat(), "field": field, "value": value}])
+    assert today_view.day_plan(TODAY, WEEK)["sessions"][0]["duration_min"] is None
+    assert today_view.week_totals(WEEK, [], [])["totals"]["time_min"]["planned"] is None
+
+
+def test_other_overrides_keep_the_duration():
+    _save_plan()
+    db.set_plan_overrides([{"date": TODAY.isoformat(), "field": "Notes", "value": "shade"}])
+    assert today_view.day_plan(TODAY, WEEK)["sessions"][0]["duration_min"] == 55
+
+
+def test_forest_run_is_not_a_rest_day():
+    db.create_goal("Race", "2027-03-01", 50, 2400, 1, 2, 3)
+    db.set_race_config_blob("plan_csv", PLAN.replace("Hill repeats", "Forest run"))
+    assert today_view.day_plan(TODAY, WEEK)["sessions"][0]["session"] == "Forest run"
+    row = next(r for r in get_this_week(week_start=WEEK, injected_activities=[])["rows"]
+               if r["date"] == TODAY.isoformat())
+    assert row["status"] != "rest"
+
+
+def test_demo_nights_never_replace_real_ones():
+    db.upsert_wellness(_rows("resting_hr", [], last=41), "garmin")
+    wellness.seed_demo(TODAY)
+    night = {r["metric"]: r for r in db.get_wellness(TODAY.isoformat(), TODAY.isoformat())}
+    assert night["resting_hr"]["value"] == 41 and night["resting_hr"]["source"] == "garmin"
+    assert night["sleep_score"]["source"] == "demo"
+
+
+def test_hrv_status_without_a_value_gives_no_light():
+    rows = [{"night": TODAY.isoformat(), "metric": "hrv_status", "value": None, "value_text": "BALANCED"}]
+    m = wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]
+    assert m["value"] is None and m["rating"] is None and m["status"] == "BALANCED"
 
 
 # ── Endpoint ────────────────────────────────────────────────────────────────

@@ -103,6 +103,11 @@ def matches_session(activity_type: str, session: str) -> bool:
     return category(activity_type) in session_categories(session)
 
 
+def is_rest(session: str) -> bool:
+    """A rest day: "rest" as a word, so "Forest run" is not one."""
+    return bool(re.search(r"\brest\b", (session or "").lower()))
+
+
 def counts_toward_distance(activity_type: str) -> bool:
     """Weekly km/vert compare against a running plan: only on-foot work counts."""
     return category(activity_type) in _ON_FOOT
