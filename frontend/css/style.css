@@ -720,7 +720,6 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .wk-tiles .td-card:first-child { grid-column: 1 / -1; }
 .wk-day, .td-card + .td-hero { margin-top: var(--space-2); }
 .td-card + .wk-day.td-card { margin-top: var(--space-2); }
-.td-hero.wk-day { padding-bottom: var(--space-5); border-radius: var(--radius-card); }
 .td-hero .td-light, .td-hero .td-sub, .td-hero .src-link { color: var(--on-accent); }
 .wk-notes { margin: var(--space-1) 0; white-space: pre-wrap; }
 .td-row .wk-actual { color: var(--ink); }

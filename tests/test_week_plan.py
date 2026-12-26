@@ -73,3 +73,58 @@ def test_week_tile_has_no_status_without_something_to_judge():
     assert _status(None, 10, 10) is None
     assert _status(0, None, None, started=False) is None
     assert _status(5, None, None, planned=None) is None
+
+
+def _node(script):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=10, check=True)
+    return json.loads(out.stdout)
+
+
+def _between(start, end):
+    source = APP_JS.read_text()
+    return source[source.index(start):source.index(end)]
+
+
+def test_only_the_first_session_today_is_the_hero():
+    rows = [{"day": "Wed", "session": name, "status": "today"} for name in ("Run", "Strength")]
+    cards = _node(f"""
+        const escHtml = String, ELEVATION = "<svg></svg>", detailView = false;
+        let lastWeekData, html;
+        const titleEl = {{}}, rangeEl = {{}}, summaryEl = {{}};
+        const daysEl = {{ set innerHTML(v) {{ html = v; }} }};
+        const weekTiles = () => "", actualLine = () => "";
+        {_between("const given =", "function actualLine(")}
+        {_between("function weekDay(", "function setDetailView(")}
+        renderWeek({{ week_num: "W1", rows: {json.dumps(rows)} }});
+        console.log(JSON.stringify(html.split(/(?=<div class="td-(?:hero|card))/)));
+    """)
+    hero, row = cards
+    assert "td-hero" in hero and '<h2 dir="auto">Run</h2>' in hero and "<svg>" in hero
+    assert "td-card td-row" in row and "td-hero" not in row and "<svg>" not in row
+
+
+def test_clearing_the_plan_filter_restores_the_open_weeks():
+    rows = [{"week": w, "phase": "Base", "date": d, "session": "Run"}
+            for w, d in (("W1", "2026-03-02"), ("W2", "2026-03-09"))]
+    opened = _node(f"""
+        const planRows = {json.dumps(rows)}, planFilter = {{ value: "" }};
+        const planWeeksEl = {{
+          innerHTML: "",
+          open() {{ return [...this.innerHTML.matchAll(/data-week="(\\w+)" open/g)].map(m => m[1]); }},
+          querySelectorAll() {{ return this.open().map(week => ({{ dataset: {{ week }} }})); }},
+        }};
+        const escHtml = String, fmtDay = String, shortDate = String, dateSpan = String;
+        const localToday = () => "2026-03-09", given = v => v;
+        {_between("function planWeeks(", "function renderPhases(")}
+        {_between("let openWeeks", "function planMessage(")}
+        const seen = [];
+        const show = q => {{ planFilter.value = q; renderPlan(); seen.push(planWeeksEl.open()); }};
+        show("");
+        planWeeksEl.innerHTML = planWeeksEl.innerHTML.replace('data-week="W2"', 'data-week="W2" open');
+        ["w", "w1", "nothing", ""].forEach(show);
+        console.log(JSON.stringify(seen));
+    """)
+    assert opened == [[], ["W1", "W2"], ["W1"], [], ["W2"]]
