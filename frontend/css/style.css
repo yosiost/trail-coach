@@ -729,6 +729,30 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .act-type { font-weight: 700; }
 .act-type.extra { font-weight: 500; }
 
+/* Week table: one tile per day, the columns shared with the header. */
+.wk-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) 60px 60px 30px; gap: 0 var(--space-2);
+  align-items: start; margin-top: var(--space-2); padding: var(--space-3) var(--space-3);
+  background: var(--tile); border-radius: var(--radius-row);
+  font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums;
+}
+.wk-cols { background: none; padding-top: 0; padding-bottom: 0; color: var(--ink-soft); }
+.wk-cols, .wk-mark, .wk-kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.wk-session { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 500; }
+.wk-planned { color: var(--ink-muted); }
+.wk-done { grid-column: 4 / -1; min-width: 0; font-weight: 700; }
+.wk-act { display: grid; grid-template-columns: 60px 30px; gap: 0 var(--space-2); align-items: end; }
+.wk-act + .wk-act { margin-top: var(--space-2); }
+.wk-act.extra { color: var(--ink-soft); font-weight: 500; }
+.wk-row.today { background: var(--ink); color: var(--ink-dark); }
+.today .wk-planned, .today .wk-act.extra { color: var(--ink-dark-muted); }
+.today .status-normal { color: var(--ink-dark); }
+.today .status-off { color: var(--status-off-on-light); }
+@media (min-width: 600px) {
+  .wk-row { grid-template-columns: 48px minmax(0, 1fr) 90px 90px 50px; }
+  .wk-done .wk-act { grid-template-columns: 90px 50px; }
+}
+
 #btn-generate-plan {
   min-height: var(--touch-min); padding: 0 var(--space-6); margin-bottom: var(--space-3);
   background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-pill);
