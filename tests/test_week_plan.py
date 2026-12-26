@@ -1,5 +1,6 @@
 """Week tab tiles (#53): the totals from /api/week and when a tile turns light."""
 import json
+import re
 import shutil
 import subprocess
 from datetime import date
@@ -91,7 +92,7 @@ def _between(start, end):
 def test_only_the_first_session_today_is_the_hero():
     rows = [{"day": "Wed", "session": name, "status": "today"} for name in ("Run", "Strength")]
     cards = _node(f"""
-        const escHtml = String, ELEVATION = "<svg></svg>", detailView = false;
+        const escHtml = String, ELEVATION = "<svg></svg>", detailView = true;
         let lastWeekData, html;
         const titleEl = {{}}, rangeEl = {{}}, summaryEl = {{}};
         const daysEl = {{ set innerHTML(v) {{ html = v; }} }};
@@ -128,3 +129,51 @@ def test_clearing_the_plan_filter_restores_the_open_weeks():
         console.log(JSON.stringify(seen));
     """)
     assert opened == [[], ["W1", "W2"], ["W1"], [], ["W2"]]
+
+
+def _table(rows, today="2026-03-04"):
+    """The default Week view's row markup for each of `rows`."""
+    return _node(f"""
+        const escHtml = String, escapeHtml = String, localToday = () => "{today}";
+        {_between("const given =", "function actualLine(")}
+        {_between("function weekActual(", "function renderWeek(")}
+        console.log(JSON.stringify(plannedActual({json.dumps(rows)}).split(/(?=<div class="wk-row)/).slice(2)));
+    """)
+
+
+def test_week_table_keeps_planned_and_actual_apart(monkeypatch):
+    week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[_RUN])
+    done, missed, today = _table(week["rows"], today="2026-03-07")
+    planned, actual = done.split('<div class="wk-done">')
+    assert "8 km" in planned and "100 m↑" in planned and "Z2" in planned and "9 km" not in planned
+    assert "✓ Done" in actual and "9 km" in actual and "120 m↑" in actual and "8 km" not in actual
+    assert "status-off\">Missed" in missed and "wk-act" not in missed
+    # The mark is in the Actual cell, and a day without activities still has an HR cell.
+    assert '<div role="cell"><div class="wk-mark status-normal">' in actual
+    assert missed.count('role="cell"') == 5
+    assert "wk-row today" in today and "Missed" not in today and "—</div>" in today
+
+
+def test_week_table_stacks_activities_and_marks_extras(monkeypatch):
+    ride = dict(_RUN, type="Ride", distance_km=30, id=2, avg_hr=118, zone="Z1")
+    second = dict(_RUN, distance_km=4, id=3, avg_hr=150, zone="Z3")
+    week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[ride, _RUN, second])
+    row = _table(week["rows"])[0]
+    assert row.count('class="wk-act') == 3 and row.count("wk-act extra") == 1
+    assert row.index("9 km") < row.index("4 km") < row.index("Extra") < row.index("30 km")
+    assert "Extra · Ride" in row
+    assert "<div>150</div><div>Z3</div>" in row and "<div>118</div><div>Z1</div>" in row
+
+
+def test_week_table_missed_day_still_lists_an_extra_activity(monkeypatch):
+    ride = dict(_RUN, type="Ride", distance_km=30)
+    week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[ride])
+    row = _table(week["rows"])[0]
+    assert "Missed" in row and "Extra" in row and "30 km" in row
+
+
+def test_scripts_do_not_redefine_each_others_functions():
+    # The scripts share one global scope: a second definition silently wins.
+    names = [n for js in APP_JS.parent.glob("*.js")
+             for n in re.findall(r"^(?:async )?function (\w+)", js.read_text(), re.M)]
+    assert not {n for n in names if names.count(n) > 1}

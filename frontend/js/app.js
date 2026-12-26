@@ -884,7 +884,6 @@ let detailView = false;
 let lastWeekData = null;
 
 const titleEl    = document.getElementById("week-title");
-const rangeEl    = document.getElementById("week-range");
 const summaryEl  = document.getElementById("week-summary");
 const daysEl     = document.getElementById("week-days");
 const weekSelect = document.getElementById("week-select");
@@ -966,10 +965,6 @@ function weekDay(row, hero) {
     given(row.planned_vert) ? `${row.planned_vert} m↑` : "",
     given(row.planned_zone) ? row.planned_zone : "",
   ];
-  if (detailView) {
-    if (given(row.duration)) facts.push(`${row.duration} min`);
-    if (given(row.rpe)) facts.push(`RPE ${row.rpe}`);
-  }
   const line = facts.filter(Boolean).join(" · ");
   const actuals = row.actuals || (row.actual ? [row.actual] : []);
   const name = escHtml(row.session);
@@ -978,8 +973,55 @@ function weekDay(row, hero) {
       word ? `<span class="td-light${colour ? ` status-${colour}` : ""}">${word}</span>` : ""}</div>
     ${hero ? `<h2 dir="auto">${name}</h2>` : `<div class="td-title" dir="auto">${name}</div>`}
     ${line ? (hero ? `<p>${escHtml(line)}</p>` : `<div class="td-sub">${escHtml(line)}</div>`) : ""}
-    ${detailView && given(row.notes) ? `<div class="td-sub wk-notes" dir="auto">${escHtml(row.notes)}</div>` : ""}
+    ${given(row.notes) ? `<div class="td-sub wk-notes" dir="auto">${escHtml(row.notes)}</div>` : ""}
     ${actuals.map(actualLine).join("")}${hero ? ELEVATION : ""}
+  </div>`;
+}
+
+// Table view: what was done (with its HR), one line pair per activity.
+function weekActual(a, named, mark) {
+  const extra = a.counts === false;
+  const label = a.label ? escHtml(a.label) : "";
+  const name = extra ? ["Extra", label].filter(Boolean).join(" · ") : named ? label : "";
+  return `<div class="wk-act${extra ? " extra" : ""}">
+    <div role="cell">${mark}${name ? `<div class="wk-kind">${name}</div>` : ""}
+      <div>${a.distance_km ? `${a.distance_km} km` : `${a.duration_min} min`}</div>
+      ${a.elev_gain_m ? `<div>${a.elev_gain_m} m↑</div>` : ""}</div>
+    <div role="cell">${a.avg_hr ? `<div>${a.avg_hr}</div><div>${escHtml(a.zone)}</div>` : "—"}</div>
+  </div>`;
+}
+
+function weekTableRow(row, today) {
+  const planned = [
+    given(row.planned_km) ? `${row.planned_km} km` : "",
+    given(row.planned_vert) ? `${row.planned_vert} m↑` : "",
+    given(row.planned_zone) ? row.planned_zone : "",
+  ].filter(Boolean);
+  const actuals = row.actuals || (row.actual ? [row.actual] : []);
+  const mark = {
+    done: `<div class="wk-mark status-normal">✓ Done</div>`,
+    missed: `<div class="wk-mark status-off">Missed</div>`,
+    unknown: `<div class="wk-mark">Unknown</div>`,
+  }[row.status] || "";
+  const [weekday, , date] = row.day.split(" ");
+  // Name the sports only when a day's activities differ.
+  const mixed = new Set(actuals.filter(a => a.counts !== false).map(a => a.label)).size > 1;
+  return `<div class="wk-row${today ? " today" : ""}" role="row">
+    <div role="cell"><div class="wk-mark">${escHtml(weekday)}</div>${date ? Number(date) : ""}</div>
+    <div role="cell" class="wk-session" dir="auto" title="${escapeHtml(row.session)}">${escHtml(row.session)}</div>
+    <div role="cell" class="wk-planned">${planned.map(p => `<div>${escHtml(p)}</div>`).join("") || "—"}</div>
+    <div class="wk-done">${actuals.length
+      ? actuals.map((a, i) => weekActual(a, mixed, i ? "" : mark)).join("")
+      : `<div role="cell">${mark || "—"}</div><div role="cell"></div>`}</div>
+  </div>`;
+}
+
+function plannedActual(rows) {
+  const today = localToday();
+  const cols = ["Day", "Session", "Planned", "Actual", "HR"];
+  return `<div role="table" aria-label="Planned and actual">
+    <div class="wk-row wk-cols" role="row">${cols.map(c => `<div role="columnheader">${c}</div>`).join("")}</div>
+    ${rows.map(r => weekTableRow(r, r.date === today)).join("")}
   </div>`;
 }
 
@@ -987,13 +1029,12 @@ function renderWeek(data) {
   lastWeekData = data;
   const number = String(data.week_num).replace(/^W/i, "");
   titleEl.textContent = data.week_num ? `Week ${number} · ${data.phase}` : "No plan";
-  rangeEl.textContent = data.week_label;
   summaryEl.innerHTML = (data.garmin_error
     ? `<p class="td-note status-off">${escHtml(data.garmin_error)}</p>` : "") + weekTiles(data);
   const next = data.rows.find(r => r.status === "today");  // one orange card per screen
-  daysEl.innerHTML = data.rows.length
-    ? data.rows.map(r => weekDay(r, r === next)).join("")
-    : `<p class="td-note">No sessions planned this week.</p>`;
+  daysEl.innerHTML = !data.rows.length ? `<p class="td-note">No sessions planned this week.</p>`
+    : detailView ? data.rows.map(r => weekDay(r, r === next)).join("")
+    : plannedActual(data.rows);
 }
 
 function setDetailView(on) {
@@ -1067,7 +1108,6 @@ async function loadWeek(start = selectedWeekStart, force = false) {
   const request = ++weekRequest;
   syncWeekNav();
   titleEl.textContent = "Loading…";
-  rangeEl.textContent = "";
   summaryEl.innerHTML = "";
   daysEl.innerHTML = "";
   try {
