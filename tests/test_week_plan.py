@@ -131,10 +131,12 @@ def test_clearing_the_plan_filter_restores_the_open_weeks():
     assert opened == [[], ["W1", "W2"], ["W1"], [], ["W2"]]
 
 
-def _table(rows, today="2026-03-04"):
+def _table(rows, today="2026-03-04", source="garmin"):
     """The default Week view's row markup for each of `rows`."""
     return _node(f"""
         const escHtml = String, escapeHtml = String, localToday = () => "{today}";
+        const lastWeekData = {{ source: {json.dumps(source)} }};
+        {_between("const SOURCE_LINKS", "function escapeHtml(")}
         {_between("const given =", "function actualLine(")}
         {_between("function weekActual(", "function renderWeek(")}
         console.log(JSON.stringify(plannedActual({json.dumps(rows)}).split(/(?=<div class="wk-row)/).slice(2)));
@@ -170,6 +172,36 @@ def test_week_table_missed_day_still_lists_an_extra_activity(monkeypatch):
     week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[ride])
     row = _table(week["rows"])[0]
     assert "Missed" in row and "Extra" in row and "30 km" in row
+
+
+def test_week_table_links_each_actual_with_an_id(monkeypatch):
+    ride = dict(_RUN, type="Ride", distance_km=30, id=2)
+    second = dict(_RUN, distance_km=4, id=3)
+    week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[ride, _RUN, second])
+    done, missed = _table(week["rows"])[:2]
+    assert re.findall(r'href="([^"]+)"', done) == [
+        f"https://connect.garmin.com/modern/activity/{i}" for i in (1, 3, 2)]
+    assert "Missed" in missed and "<a " not in missed
+    assert "strava.com/activities/1" in _table(week["rows"], source="strava")[0]
+
+
+def test_week_table_does_not_link_an_actual_without_an_id(monkeypatch):
+    week = _week(monkeypatch, date(2026, 3, 7), injected_activities=[dict(_RUN, id=None)])
+    row = _table(week["rows"])[0]
+    assert "9 km" in row and "<a " not in row and "↗" not in row
+
+
+def test_week_tile_says_nothing_without_a_planned_figure():
+    source = APP_JS.read_text()
+    assert "No plan figure" not in source
+    html = _node(f"""
+        const localToday = () => "2026-03-09", fmtMinutes = String;
+        {_between("const WEEK_TILES", "const given =")}
+        const none = {{ time_min: null, km: null, vert_m: null }};
+        console.log(JSON.stringify(weekTiles({{ start: "2026-03-02",
+          totals: {{ planned: none, done: none, before_today: none, through_today: none }} }})));
+    """)
+    assert "td-sub" not in html and "planned" not in html
 
 
 def test_scripts_do_not_redefine_each_others_functions():

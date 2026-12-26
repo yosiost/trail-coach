@@ -942,7 +942,7 @@ function weekTiles(data) {
       <div class="td-head"><span class="td-label">${label}</span>${
         status ? `<span class="td-light status-${colour}">${status}</span>` : ""}</div>
       <div class="td-value">${done == null ? "—" : fmt(done)}<span class="td-unit">${unit}</span></div>
-      <div class="td-sub">${planned == null ? "No plan figure" : `of ${fmt(planned)} ${unit} planned`}</div>
+      ${planned == null ? "" : `<div class="td-sub">of ${fmt(planned)} ${unit} planned</div>`}
     </div>`;
   }).join("")}</div>`;
 }
@@ -983,10 +983,15 @@ function weekActual(a, named, mark) {
   const extra = a.counts === false;
   const label = a.label ? escHtml(a.label) : "";
   const name = extra ? ["Extra", label].filter(Boolean).join(" · ") : named ? label : "";
-  return `<div class="wk-act${extra ? " extra" : ""}">
-    <div role="cell">${mark}${name ? `<div class="wk-kind">${name}</div>` : ""}
-      <div>${a.distance_km ? `${a.distance_km} km` : `${a.duration_min} min`}</div>
-      ${a.elev_gain_m ? `<div>${a.elev_gain_m} m↑</div>` : ""}</div>
+  const src = a.id && SOURCE_LINKS[lastWeekData && lastWeekData.source];
+  const figure = a.distance_km ? `${a.distance_km} km` : `${a.duration_min} min`;
+  const figures = `${name ? `<div class="wk-kind">${name}</div>` : ""}
+      <div>${figure}${src ? ` <span aria-hidden="true">↗</span>` : ""}</div>
+      ${a.elev_gain_m ? `<div>${a.elev_gain_m} m↑</div>` : ""}`;
+  return `<div class="wk-act${extra ? " extra" : ""}${src ? " linked" : ""}">
+    <div role="cell">${mark}${src
+      ? `<a class="wk-link" href="${src.url(a.id)}" target="_blank" rel="noopener" title="View on ${src.label}">${figures}</a>`
+      : figures}</div>
     <div role="cell">${a.avg_hr ? `<div>${a.avg_hr}</div><div>${escHtml(a.zone)}</div>` : "—"}</div>
   </div>`;
 }
