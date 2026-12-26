@@ -85,42 +85,38 @@
 
       <!-- This Week panel -->
       <div id="panel-week" class="panel">
-        <div class="panel-header">
-          <h2 id="week-title">Loading…</h2>
+        <div class="pg-body">
+          <header class="td-header pg-header">
+            <p class="td-eyebrow" id="week-range"></p>
+            <h1 id="week-title">Loading…</h1>
+          </header>
           <div class="week-nav">
-            <select id="week-select"></select>
-            <button id="btn-refresh-week">↻</button>
-            <button id="btn-toggle-detail">📝 Detail</button>
+            <button type="button" class="btn-sec" id="btn-prev-week">‹ Previous</button>
+            <button type="button" class="btn-sec" id="btn-next-week">Next ›</button>
           </div>
+          <div class="week-tools">
+            <select id="week-select" aria-label="Week"></select>
+            <button type="button" class="btn-sec" id="btn-toggle-detail" aria-pressed="false">Detail</button>
+            <button type="button" class="btn-sec" id="btn-refresh-week" title="Refresh" aria-label="Refresh">↻</button>
+          </div>
+          <div id="week-summary"></div>
+          <div id="week-days"></div>
         </div>
-        <div id="week-summary" class="summary-bar"></div>
-        <table id="week-table">
-          <thead>
-            <tr>
-              <th>Day</th><th>Session</th><th>Planned</th><th>Actual</th><th>HR</th><th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="week-tbody"></tbody>
-        </table>
-        <div id="week-detail-cards" style="display:none"></div>
       </div>
 
       <!-- Full Plan panel -->
       <div id="panel-plan" class="panel">
-        <div class="panel-header">
-          <h2>Training Plan</h2>
-          <button id="btn-generate-plan" title="Generate a plan from your goal race">✨ Generate plan</button>
-          <input id="plan-filter" type="text" placeholder="Filter by week, session…" />
+        <div class="pg-body">
+          <header class="td-header pg-header">
+            <p class="td-eyebrow" id="plan-range"></p>
+            <h1>Training plan</h1>
+          </header>
+          <button type="button" id="btn-generate-plan" title="Generate a plan from your goal race">Generate plan</button>
+          <div id="plan-gen-status" style="display:none"></div>
+          <div id="plan-phases"></div>
+          <input id="plan-filter" type="text" placeholder="Filter by week, session…" aria-label="Filter plan" />
+          <div id="plan-weeks"></div>
         </div>
-        <div id="plan-gen-status" style="display:none"></div>
-        <table id="plan-table">
-          <thead>
-            <tr>
-              <th>Date</th><th>Week</th><th>Phase</th><th>Session</th><th>km</th><th>Vert</th><th>Zone</th>
-            </tr>
-          </thead>
-          <tbody id="plan-tbody"></tbody>
-        </table>
       </div>
 
       <!-- Race panel -->

@@ -879,22 +879,14 @@ let detailView = false;
 let lastWeekData = null;
 
 const titleEl    = document.getElementById("week-title");
+const rangeEl    = document.getElementById("week-range");
 const summaryEl  = document.getElementById("week-summary");
-const tbodyEl    = document.getElementById("week-tbody");
-const tableEl    = document.getElementById("week-table");
-const detailEl   = document.getElementById("week-detail-cards");
+const daysEl     = document.getElementById("week-days");
 const weekSelect = document.getElementById("week-select");
 
-function zoneClass(z) { return z ? `zone-${z.replace(/[^A-Za-z0-9]/g, "")}` : ""; }
-
-function statusBadge(status) {
-  const labels = { done: "Done", missed: "Missed", today: "Today", future: "—", rest: "Rest", unknown: "—" };
-  return `<span class="badge badge-${status}">${labels[status] || status}</span>`;
-}
-
 const SOURCE_LINKS = {
-  garmin: { label: "Garmin", color: "#007cc3", url: id => `https://connect.garmin.com/modern/activity/${id}` },
-  strava: { label: "Strava", color: "#fc4c02", url: id => `https://www.strava.com/activities/${id}` },
+  garmin: { label: "Garmin", url: id => `https://connect.garmin.com/modern/activity/${id}` },
+  strava: { label: "Strava", url: id => `https://www.strava.com/activities/${id}` },
 };
 
 function escapeHtml(s) {
@@ -912,107 +904,122 @@ function activityLabel(a) {
 function activityLink(id) {
   const src = SOURCE_LINKS[lastWeekData && lastWeekData.source];
   if (!id || !src) return "";
-  return ` <a href="${src.url(id)}" target="_blank" style="color:${src.color};font-size:11px;text-decoration:none" title="View on ${src.label}">↗ ${src.label}</a>`;
+  return ` <a class="src-link" href="${src.url(id)}" target="_blank" title="View on ${src.label}">↗ ${src.label}</a>`;
+}
+
+const WEEK_TILES = [
+  ["Run time", "time_min", v => fmtMinutes(v), "h"],
+  ["Distance", "km",       v => `${Math.round(v * 10) / 10}`, "km"],
+  ["Climbing", "vert_m",   v => `${Math.round(v)}`, "m"],
+];
+
+// "above" / "under" at 20% or more off plan, "on track" otherwise, null when
+// there is nothing to judge. Under is measured against what was due before
+// today and above against what was due through today, so today's session
+// counts neither way until the day is over. In a past week both are the week.
+function weekTileStatus(totals, key, started) {
+  const done = totals.done && totals.done[key];
+  const due = totals.before_today[key], upTo = totals.through_today[key];
+  if (!started || done == null || !totals.planned[key]) return null;
+  if (due && done <= due * 0.8) return "under";
+  if (upTo && done >= upTo * 1.2) return "above";
+  return "on track";
+}
+
+function weekTiles(data) {
+  const started = data.start <= localToday();  // a future week is not judged
+  return `<div class="wk-tiles">${WEEK_TILES.map(([label, key, fmt, unit]) => {
+    const status = weekTileStatus(data.totals, key, started);
+    const done = data.totals.done ? data.totals.done[key] : null;
+    const planned = data.totals.planned[key];
+    const off = status === "above" || status === "under";
+    const colour = { "on track": "normal", above: "better", under: "watch" }[status];
+    return `<div class="td-card${off ? " td-attention" : ""}">
+      <div class="td-head"><span class="td-label">${label}</span>${
+        status ? `<span class="td-light status-${colour}">${status}</span>` : ""}</div>
+      <div class="td-value">${done == null ? "—" : fmt(done)}<span class="td-unit">${unit}</span></div>
+      <div class="td-sub">${planned == null ? "No plan figure" : `of ${fmt(planned)} ${unit} planned`}</div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+const given = v => v && v !== "0" && v !== "—";
+
+function actualLine(a) {
+  const parts = [`${a.distance_km} km`, `${a.duration_min} min`];
+  if (a.elev_gain_m) parts.push(`${a.elev_gain_m} m↑`);
+  if (a.avg_hr) parts.push(`${a.avg_hr} bpm (${escHtml(a.zone)})`);
+  const extra = a.counts === false;
+  return `<div class="td-sub wk-actual${extra ? " extra" : ""}">${extra ? "Extra · " : "Ran · "}${activityLabel(a)}${parts.join(" · ")}${activityLink(a.id)}</div>`;
+}
+
+function weekDay(row, hero) {
+  const word = { done: "done", missed: "missed", rest: "rest", today: "today" }[row.status];
+  const colour = { done: "normal", missed: "off" }[row.status];
+  const facts = [
+    given(row.planned_km) ? `${row.planned_km} km` : "",
+    given(row.planned_vert) ? `${row.planned_vert} m↑` : "",
+    given(row.planned_zone) ? row.planned_zone : "",
+  ];
+  if (detailView) {
+    if (given(row.duration)) facts.push(`${row.duration} min`);
+    if (given(row.rpe)) facts.push(`RPE ${row.rpe}`);
+  }
+  const line = facts.filter(Boolean).join(" · ");
+  const actuals = row.actuals || (row.actual ? [row.actual] : []);
+  const name = escHtml(row.session);
+  return `<div class="${hero ? "td-hero wk-day" : "td-card td-row wk-day"}">
+    <div class="td-head"><span class="td-label">${escHtml(row.day)}</span>${
+      word ? `<span class="td-light${colour ? ` status-${colour}` : ""}">${word}</span>` : ""}</div>
+    ${hero ? `<h2 dir="auto">${name}</h2>` : `<div class="td-title" dir="auto">${name}</div>`}
+    ${line ? (hero ? `<p>${escHtml(line)}</p>` : `<div class="td-sub">${escHtml(line)}</div>`) : ""}
+    ${detailView && given(row.notes) ? `<div class="td-sub wk-notes" dir="auto">${escHtml(row.notes)}</div>` : ""}
+    ${actuals.map(actualLine).join("")}${hero ? ELEVATION : ""}
+  </div>`;
 }
 
 function renderWeek(data) {
   lastWeekData = data;
-  titleEl.textContent = `${data.week_num} · ${data.phase} · ${data.week_label}`;
-  const s = data.summary;
-  const errorHtml = data.garmin_error
-    ? `<div style="color:var(--missed);margin-left:auto">⚠ ${escapeHtml(data.garmin_error)}</div>`
-    : "";
-  summaryEl.innerHTML = `
-    <div>Distance: <span>${data.activities_unknown ? "—" : s.done_km} / ${s.plan_km} km</span></div>
-    <div>Vert: <span>${data.activities_unknown ? "—" : s.done_vert} / ${s.plan_vert} m</span></div>
-    <div>Progress: <span>${data.activities_unknown ? "—" : `${s.pct}%`}</span></div>
-    ${errorHtml}
-  `;
-
-  tbodyEl.innerHTML = data.rows.map(row => {
-    const planned = [
-      row.planned_km   ? `${row.planned_km} km` : "",
-      row.planned_vert ? `${row.planned_vert}m↑` : "",
-    ].filter(Boolean).join(" · ");
-
-    const zone = row.planned_zone
-      ? `<span class="${zoneClass(row.planned_zone)}">${row.planned_zone}</span>` : "—";
-
-    let actual = "—", hrCell = "—";
-    const actuals = row.actuals || (row.actual ? [row.actual] : []);
-    if (actuals.length > 0) {
-      actual = actuals.map(a => {
-        let s = `${activityLabel(a)}${a.distance_km} km · ${a.duration_min} min`;
-        if (a.elev_gain_m) s += ` · ${a.elev_gain_m}m↑`;
-        s += activityLink(a.id);
-        return s;
-      }).join("<br>");
-      const first = actuals[0];
-      if (first.avg_hr) {
-        hrCell = `<span class="${zoneClass(first.zone)}">${first.avg_hr} bpm (${first.zone})</span>`;
-      }
-    }
-
-    return `<tr>
-      <td>${row.day}</td>
-      <td dir="auto">${row.session}</td>
-      <td>${planned || "—"} ${zone}</td>
-      <td>${actual}</td>
-      <td>${hrCell}</td>
-      <td>${statusBadge(row.status)}</td>
-    </tr>`;
-  }).join("");
-
-  if (detailView) renderDetail(data);
-}
-
-function renderDetail(data) {
-  detailEl.innerHTML = data.rows.map(row => {
-    const metrics = [
-      row.planned_km   && row.planned_km   !== "0" ? `📏 ${row.planned_km} km`    : "",
-      row.planned_vert && row.planned_vert !== "0" ? `↑ ${row.planned_vert} m`    : "",
-      row.duration     && row.duration     !== "0" ? `⏱ ${row.duration} min`      : "",
-      row.planned_zone && row.planned_zone !== "—" ? `❤️ ${row.planned_zone}`      : "",
-      row.rpe          && row.rpe          !== "—" ? `RPE ${row.rpe}`              : "",
-    ].filter(Boolean).join("  ·  ");
-
-    let actualHtml = "";
-    const detailActuals = row.actuals || (row.actual ? [row.actual] : []);
-    if (detailActuals.length > 0) {
-      actualHtml = detailActuals.map(a => {
-        const parts = [`${a.distance_km} km`, `${a.duration_min} min`];
-        if (a.elev_gain_m) parts.push(`${a.elev_gain_m}m↑`);
-        if (a.avg_hr) parts.push(`${a.avg_hr} bpm (${a.zone})`);
-        const extra = a.counts === false;
-        return `<div class="detail-actual${extra ? " extra" : ""}" title="${extra ? "Extra activity: doesn't complete this session" : ""}">${extra ? "➕" : "✅"} ${activityLabel(a)}${parts.join(" · ")}${activityLink(a.id)}</div>`;
-      }).join("");
-    } else if (row.status === "missed") {
-      actualHtml = `<div class="detail-actual missed">❌ Missed</div>`;
-    }
-
-    const notes = row.notes && row.notes !== "—"
-      ? `<div class="detail-notes" dir="auto">${row.notes}</div>` : "";
-
-    return `<div class="detail-card status-${row.status}">
-      <div class="detail-card-header">
-        <span class="detail-day">${row.day}</span>
-        ${statusBadge(row.status)}
-      </div>
-      <div class="detail-session" dir="auto">${row.session}</div>
-      ${metrics ? `<div class="detail-metrics">${metrics}</div>` : ""}
-      ${notes}
-      ${actualHtml}
-    </div>`;
-  }).join("");
+  const number = String(data.week_num).replace(/^W/i, "");
+  titleEl.textContent = data.week_num ? `Week ${number} · ${data.phase}` : "No plan";
+  rangeEl.textContent = data.week_label;
+  summaryEl.innerHTML = (data.garmin_error
+    ? `<p class="td-note status-off">${escHtml(data.garmin_error)}</p>` : "") + weekTiles(data);
+  const next = data.rows.find(r => r.status === "today");  // one orange card per screen
+  daysEl.innerHTML = data.rows.length
+    ? data.rows.map(r => weekDay(r, r === next)).join("")
+    : `<p class="td-note">No sessions planned this week.</p>`;
 }
 
 function setDetailView(on) {
   detailView = on;
-  const wrap = tableEl.parentElement.classList.contains("table-wrap") ? tableEl.parentElement : tableEl;
-  wrap.style.display     = on ? "none" : "";
-  detailEl.style.display = on ? ""     : "none";
-  document.getElementById("btn-toggle-detail").classList.toggle("active", on);
-  if (on && lastWeekData) renderDetail(lastWeekData);
+  const btn = document.getElementById("btn-toggle-detail");
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", on);
+  if (lastWeekData) renderWeek(lastWeekData);
+}
+
+// The nearest planned week before (-1) or after (+1) the selected one.
+function adjacentWeek(step) {
+  const starts = [...weekSelect.options].map(o => o.value);
+  const past = starts.filter(s => step < 0 ? s < selectedWeekStart : s > selectedWeekStart);
+  return step < 0 ? past[past.length - 1] : past[0];
+}
+
+function syncWeekNav() {
+  document.getElementById("btn-prev-week").disabled = !adjacentWeek(-1);
+  document.getElementById("btn-next-week").disabled = !adjacentWeek(1);
+}
+
+function goToAdjacentWeek(step) {
+  const start = adjacentWeek(step);
+  if (!start) return;
+  weekSelect.value = start;
+  loadWeek(start);
+}
+
+function localToday() {
+  return new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD
 }
 
 function currentWeekStart() {
@@ -1047,67 +1054,140 @@ async function populateWeekSelect() {
   }
 }
 
+let weekRequest = 0;
+
 async function loadWeek(start = selectedWeekStart, force = false) {
   if (!start) return;
   selectedWeekStart = start;
+  const request = ++weekRequest;
+  syncWeekNav();
   titleEl.textContent = "Loading…";
-  tbodyEl.innerHTML = "";
+  rangeEl.textContent = "";
   summaryEl.innerHTML = "";
-  detailEl.innerHTML = "";
+  daysEl.innerHTML = "";
   try {
     const url  = `/api/week?start=${start}${force ? "&force=1" : ""}`;
     const res  = await fetch(url);
     const data = await res.json();
+    if (request !== weekRequest) return;  // another week was picked meanwhile
     if (data.error) { titleEl.textContent = `Error: ${data.error}`; return; }
     renderWeek(data);
     weekLoaded = true;
   } catch (e) {
-    titleEl.textContent = `Error: ${e.message}`;
+    if (request === weekRequest) titleEl.textContent = `Error: ${e.message}`;
   }
 }
 
 weekSelect.addEventListener("change", () => loadWeek(weekSelect.value));
+document.getElementById("btn-prev-week").addEventListener("click", () => goToAdjacentWeek(-1));
+document.getElementById("btn-next-week").addEventListener("click", () => goToAdjacentWeek(1));
 document.getElementById("btn-refresh-week").addEventListener("click", () => loadWeek(selectedWeekStart, true));
 document.getElementById("btn-toggle-detail").addEventListener("click", () => setDetailView(!detailView));
 
 // ── Full Plan panel ──────────────────────────────────────────────
 let planLoaded = false;
 let planRows = [];
-const planTbody = document.getElementById("plan-tbody");
-const planFilter = document.getElementById("plan-filter");
+const planWeeksEl  = document.getElementById("plan-weeks");
+const planPhasesEl = document.getElementById("plan-phases");
+const planFilter   = document.getElementById("plan-filter");
 
-function renderPlan(rows) {
-  const today = new Date().toISOString().slice(0, 10);
-  planTbody.innerHTML = rows.map(r => {
-    const isPast   = r.date < today;
-    const isToday  = r.date === today;
-    const rowClass = isToday ? "style='background:var(--contour)'" : isPast ? "style='opacity:0.55'" : "";
-    return `<tr ${rowClass}>
-      <td>${r.date}</td>
-      <td>${r.week}</td>
-      <td>${r.phase}</td>
-      <td dir="auto">${r.session}</td>
-      <td>${r.km || "—"}</td>
-      <td>${r.vert || "—"}</td>
-      <td><span class="${zoneClass(r.zone)}">${r.zone || "—"}</span></td>
-    </tr>`;
+const shortDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const dateSpan = (a, b) => a === b ? shortDate(a) : `${shortDate(a)} – ${shortDate(b)}`;
+
+// Plan rows (one per day, in date order) grouped into weeks.
+function planWeeks(rows) {
+  const weeks = [];
+  rows.forEach(r => {
+    let w = weeks[weeks.length - 1];
+    if (!w || w.week !== r.week) {
+      w = { week: r.week, phase: r.phase, start: r.date, end: r.date, km: 0, vert: 0, rows: [] };
+      weeks.push(w);
+    }
+    w.end = r.date;
+    w.km += Number(r.km) || 0;
+    w.vert += Number(r.vert) || 0;
+    w.rows.push(r);
+  });
+  const today = localToday();
+  const started = weeks.filter(w => w.start <= today);
+  const latest = started[started.length - 1];
+  if (latest) {
+    const sixOn = new Date(`${latest.start}T00:00:00Z`);
+    sixOn.setUTCDate(sixOn.getUTCDate() + 6);
+    latest.current = today <= latest.end || today <= sixOn.toISOString().slice(0, 10);
+  }
+  return weeks;
+}
+
+function renderPhases(weeks) {
+  const phases = [];
+  weeks.forEach(w => {
+    let p = phases[phases.length - 1];
+    if (!p || p.name !== w.phase) phases.push(p = { name: w.phase, start: w.start, weeks: 0 });
+    p.end = w.end;
+    p.weeks++;
+    p.current = p.current || w.current;
+  });
+  planPhasesEl.innerHTML = phases.map(p => `<div class="pl-phase${p.current ? " current" : ""}" style="flex-grow:${p.weeks}">
+    <div class="td-label">${escHtml(p.name)}</div>
+    <div class="td-sub">${dateSpan(p.start, p.end)}</div>
+  </div>`).join("");
+}
+
+let openWeeks = new Set();  // weeks the user opened, as last seen unfiltered
+let shownQuery = "";
+
+function renderPlan() {
+  const q = planFilter.value.toLowerCase();
+  const matches = r => [r.week, r.session, r.phase, r.date].some(v => String(v).toLowerCase().includes(q));
+  const today = localToday();
+  // A filter forces weeks open, so don't read that state back.
+  if (!shownQuery) openWeeks = new Set([...planWeeksEl.querySelectorAll("details[open]")].map(d => d.dataset.week));
+  shownQuery = q;
+  const html = planWeeks(planRows).map(w => {
+    const rows = q ? w.rows.filter(matches) : w.rows;
+    if (!rows.length) return "";
+    const totals = [`${Math.round(w.km * 10) / 10} km`, `${Math.round(w.vert)} m↑`].join(" · ");
+    return `<details class="pl-week${w.current ? " current" : ""}" data-week="${escHtml(w.week)}"${q || openWeeks.has(w.week) ? " open" : ""}>
+      <summary>
+        <span class="td-head"><span class="td-label">${escHtml(w.week)} · ${dateSpan(w.start, w.end)}</span>${
+          w.current ? `<span class="td-light">This week</span>` : ""}</span>
+        <span class="td-title">${totals}</span>
+        <span class="td-sub">${escHtml(w.phase)}</span>
+      </summary>
+      ${rows.map(r => `<div class="pl-session${r.date < today ? " past" : ""}">
+        <div class="td-label">${fmtDay(r.date)}${r.date === today ? " · Today" : ""}</div>
+        <div class="td-title" dir="auto">${escHtml(r.session)}</div>
+        <div class="td-sub">${escHtml([given(r.km) ? `${r.km} km` : "", given(r.vert) ? `${r.vert} m↑` : "", given(r.zone) ? r.zone : ""].filter(Boolean).join(" · "))}</div>
+      </div>`).join("")}
+    </details>`;
   }).join("");
+  planWeeksEl.innerHTML = html || `<p class="td-note">No sessions match.</p>`;
+}
+
+function planMessage(html) {
+  planPhasesEl.innerHTML = "";
+  planWeeksEl.innerHTML = `<p class="td-note">${html}</p>`;
 }
 
 async function loadPlan() {
-  planTbody.innerHTML = "<tr><td colspan='7' style='color:var(--muted);padding:20px'>Loading…</td></tr>";
+  planMessage("Loading…");
   try {
     const res = await fetch("/api/plan");
-    planRows = await res.json();
-    if (planRows.error) { planTbody.innerHTML = `<tr><td colspan='7'>Error: ${planRows.error}</td></tr>`; return; }
+    const data = await res.json();
+    if (data.error) { planMessage(`Error: ${escHtml(data.error)}`); return; }
+    planRows = data;
+    const range = document.getElementById("plan-range");
+    range.textContent = planRows.length ? dateSpan(planRows[0].date, planRows[planRows.length - 1].date) : "";
     if (!planRows.length) {
-      planTbody.innerHTML = `<tr><td colspan='7' style='color:var(--muted);padding:20px'>No training plan yet. Click <strong>✨ Generate plan</strong> to have the coach build one from your goal race — or upload a CSV.</td></tr>`;
+      planMessage("No training plan yet. Tap <strong>Generate plan</strong> to have the coach build one from your goal race, or upload a CSV.");
     } else {
-      renderPlan(planRows);
+      renderPhases(planWeeks(planRows));
+      renderPlan();
     }
     planLoaded = true;
   } catch (e) {
-    planTbody.innerHTML = `<tr><td colspan='7'>Error: ${e.message}</td></tr>`;
+    planMessage(`Error: ${escHtml(e.message)}`);
   }
 }
 
@@ -1140,16 +1220,7 @@ if (btnGeneratePlan) btnGeneratePlan.addEventListener("click", async () => {
   }
 });
 
-planFilter.addEventListener("input", () => {
-  const q = planFilter.value.toLowerCase();
-  if (!q) { renderPlan(planRows); return; }
-  renderPlan(planRows.filter(r =>
-    r.week.toLowerCase().includes(q) ||
-    r.session.toLowerCase().includes(q) ||
-    r.phase.toLowerCase().includes(q) ||
-    r.date.includes(q)
-  ));
-});
+planFilter.addEventListener("input", renderPlan);
 
 // ── Progress panel ──────────────────────────────────────────────
 let predictionChart = null;
