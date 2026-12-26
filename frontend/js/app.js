@@ -95,8 +95,7 @@ const personaBtns     = document.querySelectorAll(".persona-btn");
 const STORAGE_KEY = "trail-chat-sessions";
 
 const PERSONA_LABELS     = { coach: "Coach", dietitian: "Dietitian", analyst: "Analyst" };
-const PERSONA_PLACEHOLDER = { coach: "Ask your coach…", dietitian: "Ask your dietitian…", analyst: "Ask your analyst…" };
-const PERSONA_TAGS       = { coach: "🏃 Coach", dietitian: "🥗 Dietitian", analyst: "📊 Analyst" };
+const PERSONA_PLACEHOLDER = { coach: "Ask coach…", dietitian: "Ask dietitian…", analyst: "Ask analyst…" };
 
 // In-memory session list (metadata only; no messages). Loaded from server.
 let _sessions = [];
@@ -202,18 +201,19 @@ function makeTitle(text) {
 function appendMsg(role, text) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
+  div.dir = "auto";
   if (role === "user" || role === "assistant") {
-    // Text lives in its own span so the copy button isn't part of it.
-    const body = document.createElement("span");
+    // Text lives in its own element so the copy button isn't part of it.
+    const body = document.createElement("div");
     body.className = "msg-text";
-    body.textContent = text;
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "msg-copy";
     copy.title = "Copy text";
     copy.textContent = "⧉";
-    copy.addEventListener("click", () => copyText(body.textContent, copy));
+    copy.addEventListener("click", () => copyText(body.dataset.raw, copy));
     div.append(body, copy);
+    setMsgText(div, text);
   } else {
     div.textContent = text;
   }
@@ -222,8 +222,13 @@ function appendMsg(role, text) {
   return div;
 }
 
+// Replies are rendered as markdown; what the athlete typed is shown as typed.
 function setMsgText(msgEl, text) {
-  (msgEl.querySelector(".msg-text") || msgEl).textContent = text;
+  const body = msgEl.querySelector(".msg-text");
+  if (!body) { msgEl.textContent = text; return; }
+  body.dataset.raw = text;
+  if (msgEl.classList.contains("assistant")) renderMarkdown(body, text);
+  else body.textContent = text;
 }
 
 // Plain-text copy (no bubble styling). Falls back to a hidden textarea where
@@ -352,7 +357,7 @@ function renderSessionList() {
     item.className = "session-item" + (s.id === currentSessionId ? " active" : "");
     item.dataset.id = s.id;
     const msgs = Math.floor((s.message_count || 0) / 2);
-    const personaTag = PERSONA_TAGS[s.persona] || PERSONA_TAGS.coach;
+    const personaTag = PERSONA_LABELS[s.persona] || PERSONA_LABELS.coach;
     item.innerHTML =
       `<div class="session-title">${s.title.replace(/</g, "&lt;")}</div>` +
       `<div class="session-meta">${formatSessionDate(s.updated_at)} · ${msgs} msgs · ${personaTag}</div>` +
