@@ -8,6 +8,7 @@ from pathlib import Path
 from api import metrics as chat_metrics
 from api import llm
 from api.strava import update_plan_rows, fetch_activity_laps, get_this_week, activity_source
+from api import language
 from api.db import (
     add_coach_note, get_athlete_references, upsert_athlete_reference,
     get_active_goal, update_goal, save_prediction, get_predictions,
@@ -787,7 +788,7 @@ def build_system(persona: str, context: str | None) -> tuple[str, str | None]:
     course_profile = _format_course_profile()  # read live so onboarding edits apply without a restart
     if course_profile:
         base = base + "\n\n" + course_profile
-    base = base + "\n\n" + _LANGUAGE_AND_FORMAT
+    base = base + "\n\n" + _LANGUAGE_AND_FORMAT + "\n\n" + language.chat_rule()
     ctx = ("## Live training data (as of this conversation)\n\n" + context) if context else None
     return base, ctx
 
