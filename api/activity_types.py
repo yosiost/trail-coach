@@ -66,6 +66,10 @@ _SESSION_KEYWORDS = (
                r"shakeout|parkrun|aerobic|steady|marathon|ultra)"),
 )
 
+# Words that make a session a workout without saying which sport. Only used to
+# tell it from a rest day; they don't affect which activity completes it.
+_WORKOUT_WORDS = r"\b(workout|repeats?\b|reps?\b|sprint|speed|circuit|drills?\b|plyo|climb)"
+
 # What else satisfies a session of a given category.
 _ALSO_ACCEPTS = {
     HIKE:  {RUN},          # running a planned hike is fine
@@ -103,9 +107,24 @@ def matches_session(activity_type: str, session: str) -> bool:
     return category(activity_type) in session_categories(session)
 
 
-def is_rest(session: str) -> bool:
-    """A rest day: "rest" as a word, so "Forest run" is not one."""
-    return bool(re.search(r"\brest\b", (session or "").lower()))
+def _has_amount(value) -> bool:
+    """A plan's distance or duration cell holds a number above zero."""
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def is_rest_session(name: str, km, duration) -> bool:
+    """A rest day: the name starts with "Rest", or the session has no distance,
+    no duration and names no sport or workout ("Off", but not "Yoga")."""
+    text = (name or "").strip().lower()
+    if re.match(r"rest\b", text):
+        return True
+    if _has_amount(km) or _has_amount(duration):
+        return False
+    return not (re.search(_WORKOUT_WORDS, text)
+                or any(re.search(rx, text) for _, rx in _SESSION_KEYWORDS))
 
 
 def counts_toward_distance(activity_type: str) -> bool:
