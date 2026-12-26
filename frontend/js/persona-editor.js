@@ -16,7 +16,7 @@ function renderPersonaEditor(persona, initial) {
     </div>
     <div class="pe-describe">
       <textarea class="pe-desc" rows="2" placeholder="Describe the ${persona} you want — e.g. 'high-mileage polarized training with weekly hill sprints'"></textarea>
-      <button type="button" class="pe-gen">✨ Generate with AI</button>
+      <button type="button" class="pe-gen btn-sec">Generate with AI</button>
       <span class="pe-gen-status"></span>
     </div>
     <textarea class="pe-text" rows="7" placeholder="Methodology (bullet points work well)">${(initial.text || "").replace(/</g, "&lt;")}</textarea>
