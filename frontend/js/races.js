@@ -40,14 +40,14 @@ function renderRacesManager(races) {
     return;
   }
   host.innerHTML = races.map(r => `
-    <div class="race-row${r.is_active ? " active" : ""}">
-      <div class="race-meta">
+    <div class="saved-race${r.is_active ? " active" : ""}">
+      <div class="saved-race-meta">
         <span class="race-name">${_escapeHtml(r.race_name)}</span>
         <span class="race-sub">${_escapeHtml(r.race_date)} · ${_escapeHtml(r.distance_km)}km</span>
       </div>
       ${r.is_active
-        ? '<span class="race-badge">current</span>'
-        : `<button class="race-activate" data-race="${r.id}">Switch</button>`}
+        ? '<span class="td-light status-normal">Current</span>'
+        : `<button class="race-activate btn-sec" data-race="${r.id}">Switch</button>`}
     </div>`).join("");
 }
 
@@ -66,7 +66,7 @@ async function submitNewRace(ev) {
   const status = document.getElementById("new-race-status");
   const val = id => (document.getElementById(id).value || "").trim();
   const checked = id => document.getElementById(id).checked;
-  status.style.color = "var(--muted)"; status.textContent = "Creating…";
+  status.style.color = "var(--ink-muted)"; status.textContent = "Creating…";
   try {
     const res = await fetch("/api/races", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -81,7 +81,7 @@ async function submitNewRace(ev) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Create failed");
-    status.style.color = "var(--done)"; status.textContent = "Added ✓";
+    status.style.color = "var(--status-normal)"; status.textContent = "Added ✓";
     ev.target.reset();
     const details = document.getElementById("new-race-details");
     if (details) details.open = false;
@@ -89,7 +89,7 @@ async function submitNewRace(ev) {
     await loadRaces();
     if (typeof reloadForActiveRace === "function") await reloadForActiveRace();
   } catch (e) {
-    status.style.color = "var(--missed)"; status.textContent = e.message;
+    status.style.color = "var(--status-off)"; status.textContent = e.message;
   }
 }
 

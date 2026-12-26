@@ -16,7 +16,7 @@ async function loadSettingsGoal() {
   const status = document.getElementById("settings-goal-status");
   form.onsubmit = async (ev) => {
     ev.preventDefault();
-    status.textContent = ""; status.style.color = "var(--muted)";
+    status.textContent = ""; status.style.color = "var(--ink-muted)";
     const val = id => document.getElementById(id).value.trim();
     try {
       const res = await fetch("/api/goal", {
@@ -29,11 +29,11 @@ async function loadSettingsGoal() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
-      status.style.color = "var(--done)"; status.textContent = "Saved ✓";
+      status.style.color = "var(--status-normal)"; status.textContent = "Saved ✓";
       // dependent views may change (race plan / this week / progress)
       raceLoaded = false; weekLoaded = false; profileLoaded = false;
       if (typeof loadGoal === "function") loadGoal().then(syncRaceTargetTime);
-    } catch (e) { status.style.color = "var(--missed)"; status.textContent = e.message; }
+    } catch (e) { status.style.color = "var(--status-off)"; status.textContent = e.message; }
   };
 }
 
@@ -48,7 +48,7 @@ async function loadSettingsTimezone() {
     else input.value = "Asia/Jerusalem";
   } catch (e) { /* leave default */ }
   btn.onclick = async () => {
-    status.textContent = ""; status.style.color = "var(--muted)";
+    status.textContent = ""; status.style.color = "var(--ink-muted)";
     const timezone = (input.value || "").trim();
     try {
       const res = await fetch("/api/config/timezone", {
@@ -57,8 +57,8 @@ async function loadSettingsTimezone() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
-      status.style.color = "var(--done)"; status.textContent = "Saved ✓";
-    } catch (e) { status.style.color = "var(--missed)"; status.textContent = e.message; }
+      status.style.color = "var(--status-normal)"; status.textContent = "Saved ✓";
+    } catch (e) { status.style.color = "var(--status-off)"; status.textContent = e.message; }
   };
 }
 
@@ -72,7 +72,7 @@ async function loadContentLanguage() {
     state = next;
     select.innerHTML = state.languages.map(l => `<option>${l}</option>`).join("");
     select.value = state.language;
-    translate.textContent = `Translate existing plan notes to ${state.language}`;
+    translate.textContent = "Translate plan notes";
     translate.hidden = !state.notes;
   };
   const call = async (url, options) => {
@@ -81,8 +81,8 @@ async function loadContentLanguage() {
     if (!res.ok) throw new Error(data.error || "Request failed");
     return data;
   };
-  const fail = e => { status.style.color = "var(--missed)"; status.textContent = e.message; };
-  const say = text => { status.style.color = "var(--muted)"; status.textContent = text; };
+  const fail = e => { status.style.color = "var(--status-off)"; status.textContent = e.message; };
+  const say = text => { status.style.color = "var(--ink-muted)"; status.textContent = text; };
   say("");
   try { show(await call("/api/content-language")); } catch (e) { return fail(e); }
 
@@ -175,7 +175,7 @@ function loadDictationSettings() {
     } catch {}
   }
   btn.onclick = () => {
-    status.textContent = ""; status.style.color = "var(--muted)";
+    status.textContent = ""; status.style.color = "var(--ink-muted)";
     const raw = input.value.trim();
     const parts = raw ? raw.split(/[,\s]+/).map(s => s.trim()).filter(Boolean) : [];
     try {
@@ -190,9 +190,9 @@ function loadDictationSettings() {
       if (window.TrailCoachDictation && typeof window.TrailCoachDictation.refresh === "function") {
         window.TrailCoachDictation.refresh();
       }
-      status.style.color = "var(--done)"; status.textContent = "Saved ✓";
+      status.style.color = "var(--status-normal)"; status.textContent = "Saved ✓";
     } catch (e) {
-      status.style.color = "var(--missed)"; status.textContent = e.message || "Could not save";
+      status.style.color = "var(--status-off)"; status.textContent = e.message || "Could not save";
     }
   };
 }

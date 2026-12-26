@@ -32,13 +32,13 @@ function renderOnboarding() {
   function choice(group, value, title, desc, checkedFirst) {
     return `<label class="ob-choice${checkedFirst ? " sel" : ""}">
       <input type="radio" name="ob-${group}" value="${value}"${checkedFirst ? " checked" : ""}>
-      <span><span class="ob-choice-t">${title}</span><br><span class="ob-choice-d">${desc}</span></span></label>`;
+      <span><span class="ob-choice-t">${title}</span>${desc ? `<br><span class="ob-choice-d">${desc}</span>` : ""}</span></label>`;
   }
 
   // ── Step bodies + submit handlers ─────────────────────────────────────────
   function bodyProfile() {
     return `<h2>About you</h2>
-      <p class="ob-hint">Helps the coach personalise. Everything here is optional.</p>
+      <p class="ob-hint">All optional.</p>
       <label>Name</label><input id="ob-name" placeholder="Your name">
       <div class="ob-row">
         <div><label>Weight (kg)</label><input id="ob-weight" type="number" inputmode="decimal" placeholder="70"></div>
@@ -61,7 +61,6 @@ function renderOnboarding() {
 
   function bodyGoal() {
     return `<h2>Your goal race</h2>
-      <p class="ob-hint">The coach anchors everything to this. Times as H:MM:SS.</p>
       <label>Race name</label><input id="ob-race" placeholder="Skyline 50K">
       <div class="ob-row">
         <div><label>Date</label><input id="ob-date" type="date"></div>
@@ -87,11 +86,10 @@ function renderOnboarding() {
   function bodyPlan() {
     const opts = examples.plans.map(p => `<option value="${p}">${p}</option>`).join("");
     return `<h2>Training plan</h2>
-      <p class="ob-hint">A weekly CSV plan. Upload your own, start from an example, or skip.</p>
       <div class="ob-choices">
-        ${choice("plan", "example", "Use an example plan", "A ready-made generic plan you can edit later.", true)}
+        ${choice("plan", "example", "Use an example plan", "", true)}
         ${choice("plan", "upload", "Upload a CSV", "Columns: Week, Date, Phase, Session, …")}
-        ${choice("plan", "skip", "Skip for now", "Add a plan later.")}
+        ${choice("plan", "skip", "Skip for now", "")}
       </div>
       <div id="ob-plan-example"><label>Example</label><select id="ob-plan-ex">${opts}</select></div>
       <div id="ob-plan-upload" class="ob-hidden"><label>Plan CSV</label><input id="ob-plan-file" type="file" accept=".csv"></div>`;
@@ -109,11 +107,11 @@ function renderOnboarding() {
   function bodyCourse() {
     const opts = examples.courses.map(c => `<option value="${c}">${c}</option>`).join("");
     return `<h2>Race course</h2>
-      <p class="ob-hint">Optional. Gives the coach the elevation profile, aid stations and cutoffs.</p>
+      <p class="ob-hint">Optional.</p>
       <div class="ob-choices">
-        ${choice("course", "example", "Use an example course", "A generic course profile.", true)}
-        ${choice("course", "minimal", "Generic race (distance + vert)", "No segment detail.")}
-        ${choice("course", "upload", "Upload course JSON", "Same shape as the examples.")}
+        ${choice("course", "example", "Use an example course", "", true)}
+        ${choice("course", "minimal", "Generic race (distance + vert)", "")}
+        ${choice("course", "upload", "Upload course JSON", "")}
         ${choice("course", "skip", "Skip for now", "")}
       </div>
       <div id="ob-course-example"><label>Example</label><select id="ob-course-ex">${opts}</select></div>
@@ -142,11 +140,10 @@ function renderOnboarding() {
 
   function bodySource() {
     return `<h2>Activity source</h2>
-      <p class="ob-hint">Where completed runs come from. You can wire this up later.</p>
       <div class="ob-choices">
-        ${choice("src", "manual", "Manual entry", "No account needed — log runs yourself.", true)}
-        ${choice("src", "strava", "Strava", "Connect via your own Strava API app.")}
-        ${choice("src", "garmin", "Garmin", "Connect via your own Garmin Personal API key.")}
+        ${choice("src", "manual", "Manual entry", "", true)}
+        ${choice("src", "strava", "Strava", "Needs your own API app.")}
+        ${choice("src", "garmin", "Garmin", "Needs your own API key.")}
       </div>`;
   }
   async function submitSource() { S.activity_source = checked("src"); }
@@ -154,9 +151,8 @@ function renderOnboarding() {
   let coachEd = null, dietEd = null;
   function bodyMethod() {
     return `<h2>Coaching style</h2>
-      <p class="ob-hint">Set your coach and dietitian. Keep the generic default, describe what you want and let the AI draft it, or write your own.</p>
-      <h3 class="ob-persona-h">🏃 Coach</h3><div id="ob-coach-ed"></div>
-      <h3 class="ob-persona-h">🥗 Dietitian</h3><div id="ob-diet-ed"></div>`;
+      <h3 class="td-label section-label">Coach</h3><div id="ob-coach-ed"></div>
+      <h3 class="td-label section-label">Dietitian</h3><div id="ob-diet-ed"></div>`;
   }
   async function submitMethod() {
     const coach = coachEd.getConfig();      // throws (caught by onNext) if invalid
@@ -180,14 +176,14 @@ function renderOnboarding() {
     const dots = STEPS.map((_, i) => `<span class="${i <= step ? "done" : ""}"></span>`).join("");
     const isLast = step === STEPS.length - 1;
     root.innerHTML = `<div class="ob-card">
-        <h1><span class="logo">⛰️ Trail Coach</span></h1>
-        <p class="ob-sub">Set up your coach — step ${step + 1} of ${STEPS.length}: ${STEPS[step]}</p>
+        <p class="td-label">Trail Coach</p>
+        <p class="ob-sub">Step ${step + 1} of ${STEPS.length}</p>
         <div class="ob-steps">${dots}</div>
         <div class="ob-body">${BODIES[step]()}</div>
         <div class="ob-err" id="ob-err"></div>
         <div class="ob-actions">
-          <button class="ob-back" id="ob-back"${step === 0 ? ' style="visibility:hidden"' : ""}>Back</button>
-          <button class="ob-next" id="ob-next">${isLast ? "Finish" : "Next"}</button>
+          <button class="ob-back btn-sec" id="ob-back"${step === 0 ? ' style="visibility:hidden"' : ""}>Back</button>
+          <button class="ob-next btn-primary" id="ob-next">${isLast ? "Finish" : "Next"}</button>
         </div>
       </div>`;
     root.querySelectorAll(".ob-choice input").forEach(inp => {

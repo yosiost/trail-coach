@@ -123,101 +123,118 @@
 
       <!-- Race panel -->
       <div id="panel-race" class="panel">
-        <div class="panel-header"><h2>🏁 Race Plan</h2></div>
-        <div class="race-meta" id="race-meta">
-          Your goal race · Target <span id="race-target-time">—</span>
-        </div>
-        <div class="race-segmented">
-          <button class="race-seg-btn active" data-race-view="plan">Race Plan</button>
-          <button class="race-seg-btn" data-race-view="fuel">Fueling Plan</button>
-        </div>
+        <div class="page">
+          <header class="page-header">
+            <h1>Race plan</h1>
+          </header>
+          <div class="card race-meta" id="race-meta">
+            Target <span id="race-target-time">—</span>
+          </div>
+          <div class="race-segmented">
+            <button type="button" class="race-seg-btn active" data-race-view="plan">Race plan</button>
+            <button type="button" class="race-seg-btn" data-race-view="fuel">Fueling plan</button>
+          </div>
 
-        <!-- Race Plan sub-view -->
-        <div id="race-view-plan" class="race-view active">
-          <div class="race-hint">Tap any checkpoint for section detail</div>
-          <table id="race-plan-table" class="race-plan-table">
-            <thead>
-              <tr><th>Checkpoint</th><th>km</th><th>↑ tot</th><th>ETA</th></tr>
-            </thead>
-            <tbody id="race-plan-tbody"></tbody>
-          </table>
-        </div>
+          <!-- Race Plan sub-view -->
+          <div id="race-view-plan" class="race-view active">
+            <div class="card">
+              <table id="race-plan-table" class="race-plan-table">
+                <thead>
+                  <tr><th>Checkpoint</th><th>km</th><th>↑ tot</th><th>ETA</th></tr>
+                </thead>
+                <tbody id="race-plan-tbody"></tbody>
+              </table>
+            </div>
+          </div>
 
-        <!-- Fueling Plan sub-view -->
-        <div id="race-view-fuel" class="race-view">
-          <div class="race-fuel-target">Target <strong>85 g/hr</strong> carbs · fuel by aid-station segment</div>
-          <div id="race-fuel-list"></div>
+          <!-- Fueling Plan sub-view -->
+          <div id="race-view-fuel" class="race-view">
+            <div class="race-fuel-target">Target <strong>85 g/hr</strong> carbs · fuel by aid-station segment</div>
+            <div id="race-fuel-list"></div>
+          </div>
         </div>
       </div>
 
       <!-- Profile panel -->
       <div id="panel-profile" class="panel">
-        <div class="panel-header"><h2>📊 Course Profile</h2></div>
-        <div class="profile-meta" id="profile-meta"></div>
-        <div class="profile-img-wrap" id="profile-img-wrap"></div>
-        <p class="course-source">
-          The elevation profile and aid-station / cutoff detail come from your course data.
-          Add or edit your course during onboarding.
-        </p>
+        <div class="page">
+          <header class="page-header">
+            <h1>Course profile</h1>
+          </header>
+          <div class="card profile-meta" id="profile-meta"></div>
+          <div id="profile-img-wrap"></div>
+        </div>
       </div>
 
       <!-- Course panel -->
       <div id="panel-course" class="panel">
-        <div class="panel-header">
-          <h2>🎥 Course Recon</h2>
+        <div class="page">
+          <header class="page-header">
+            <h1>Course recon</h1>
+          </header>
+          <div class="card">
+            <div class="chart-box course-chart"><canvas id="course-elevation-chart"></canvas></div>
+          </div>
+          <div id="course-story"></div>
         </div>
-        <p class="course-source">
-          Your race course — elevation profile and a segment-by-segment breakdown, from your course data.
-        </p>
-        <div class="chart-wrap"><canvas id="course-elevation-chart" height="220"></canvas></div>
-
-        <div id="course-story"></div>
       </div>
 
       <!-- Locations panel -->
       <div id="panel-trails" class="panel">
-        <div class="panel-header"><h2>🗺️ Locations</h2></div>
-        <p class="course-source">Your regular training locations, from the coach's knowledge base.</p>
-        <div id="locations-list"></div>
+        <div class="page">
+          <header class="page-header">
+            <h1>Locations</h1>
+          </header>
+          <div id="locations-list"></div>
+        </div>
       </div>
 
       <!-- Progress panel -->
       <div id="panel-progress" class="panel">
-        <div class="panel-header">
-          <h2>📈 Progress vs Goal</h2>
-          <button id="btn-analyze-now">🔍 Analyze Now</button>
+        <div class="page">
+          <header class="page-header">
+            <h1>Progress</h1>
+            <button type="button" class="btn-sec" id="btn-analyze-now">Analyze now</button>
+          </header>
+          <div id="goal-summary-card" class="card"></div>
+          <div id="analyze-status" style="display:none"></div>
+          <div class="card">
+            <div class="chart-box"><canvas id="prediction-chart"></canvas></div>
+          </div>
+
+          <h2 class="td-label section-label">Prediction history</h2>
+          <div id="prediction-history-list"></div>
+
+          <h2 class="td-label section-label">Edit goal</h2>
+          <section class="card">
+            <form id="goal-edit-form" class="goal-form">
+              <label>Aspirational
+                <input id="goal-aspirational" type="text" placeholder="10:30" />
+              </label>
+              <label>Realistic min
+                <input id="goal-realistic-min" type="text" placeholder="10:00" />
+              </label>
+              <label>Realistic max
+                <input id="goal-realistic-max" type="text" placeholder="11:30" />
+              </label>
+              <button type="submit" class="btn-primary">Save goal</button>
+            </form>
+          </section>
         </div>
-        <div id="goal-summary-card" class="goal-card"></div>
-        <div id="analyze-status" style="display:none"></div>
-        <div class="chart-wrap"><canvas id="prediction-chart" height="220"></canvas></div>
-
-        <h3>Prediction History</h3>
-        <div id="prediction-history-list"></div>
-
-        <h3>Edit Goal</h3>
-        <form id="goal-edit-form" class="goal-form">
-          <label>Aspirational
-            <input id="goal-aspirational" type="text" placeholder="10:30" />
-          </label>
-          <label>Realistic min
-            <input id="goal-realistic-min" type="text" placeholder="10:00" />
-          </label>
-          <label>Realistic max
-            <input id="goal-realistic-max" type="text" placeholder="11:30" />
-          </label>
-          <button type="submit">Save Goal</button>
-        </form>
       </div>
 
       <!-- Settings panel -->
       <div id="panel-settings" class="panel">
-        <div class="panel-header"><h2>⚙️ Settings</h2></div>
+        <div class="page">
+        <header class="page-header">
+          <h1>Settings</h1>
+        </header>
 
-        <h3 class="settings-persona-h">🏔️ Your races</h3>
-        <p class="course-source">Each race keeps its own course, plan, fuel, and chat history. Switch the active race anytime — your other races stay intact.</p>
+        <h2 class="td-label section-label">Your races</h2>
+        <section class="card">
         <div id="races-list"></div>
         <details id="new-race-details">
-          <summary>＋ Add a new race</summary>
+          <summary>+ Add race</summary>
           <form id="new-race-form" class="goal-form">
             <label>Race name<input id="nr-name" type="text" placeholder="Autumn 100K"></label>
             <label>Date<input id="nr-date" type="date"></label>
@@ -228,13 +245,15 @@
             <label>Realistic (slow)<input id="nr-hi" type="text" placeholder="15:00:00"></label>
             <label class="nr-copy"><input id="nr-copy-fuel" type="checkbox"> Copy fuel plan from current race</label>
             <label class="nr-copy"><input id="nr-copy-plan" type="checkbox"> Copy training plan from current race</label>
-            <button type="submit">Add race</button>
+            <button type="submit" class="btn-sec">Add race</button>
             <span class="settings-status" id="new-race-status"></span>
           </form>
         </details>
 
-        <h3 class="settings-persona-h">🎯 Race &amp; Goal</h3>
-        <p class="course-source">Your target race. Changing the date lets the coach generate a plan toward it.</p>
+        </section>
+
+        <h2 class="td-label section-label">Race &amp; goal</h2>
+        <section class="card">
         <form id="settings-goal-form" class="goal-form">
           <label>Race name<input id="sg-name" type="text" placeholder="Skyline 50K"></label>
           <label>Date<input id="sg-date" type="date"></label>
@@ -243,65 +262,74 @@
           <label>Goal time<input id="sg-asp" type="text" placeholder="6:30:00"></label>
           <label>Realistic (fast)<input id="sg-lo" type="text" placeholder="6:15:00"></label>
           <label>Realistic (slow)<input id="sg-hi" type="text" placeholder="7:00:00"></label>
-          <button type="submit">Save race</button>
+          <button type="submit" class="btn-primary">Save race</button>
           <span class="settings-status" id="settings-goal-status"></span>
         </form>
 
-        <h3 class="settings-persona-h">🕒 Timezone</h3>
-        <p class="course-source" style="margin:0 0 8px">Used for "today" in chat and day-boundaries. Default: Asia/Jerusalem.</p>
-        <div class="goal-form" style="margin-bottom:18px">
+        </section>
+
+        <h2 class="td-label section-label">Timezone</h2>
+        <section class="card">
+        <div class="goal-form">
           <label class="sg-field">Athlete timezone (IANA)<input id="sg-timezone" type="text" placeholder="Asia/Jerusalem" /></label>
           <div class="settings-save-row">
-            <button class="settings-save" id="settings-tz-save" type="button">Save timezone</button>
+            <button class="btn-sec" id="settings-tz-save" type="button">Save timezone</button>
             <span class="settings-status" id="settings-tz-status"></span>
           </div>
         </div>
 
-        <h3 class="settings-persona-h">🌐 Content language</h3>
-        <p class="course-source">The language of the plan, fuel plan, predictions and other text the AI writes outside chat. Chat replies in the language you write in.</p>
+        </section>
+
+        <h2 class="td-label section-label">Content language</h2>
+        <section class="card">
         <div class="goal-form">
           <label>Content language
             <select id="sc-language"></select>
           </label>
           <div>
-            <button class="settings-save" id="settings-language-save" type="button">Save language</button>
-            <button class="settings-save" id="settings-translate" type="button" hidden></button>
+            <button class="btn-sec" id="settings-language-save" type="button">Save language</button>
+            <button class="btn-sec" id="settings-translate" type="button" hidden></button>
             <span class="settings-status" id="settings-language-status"></span>
           </div>
         </div>
 
-        <h3 class="settings-persona-h">🧑‍🏫 Coach &amp; Dietitian</h3>
-        <p class="course-source">
-          Choose each persona's methodology — keep the generic default, describe what you want and let
-          your AI draft it, or write your own. This shapes how the coach and dietitian advise you.
-        </p>
-        <h3 class="settings-persona-h">🏃 Coach</h3>
+        </section>
+
+        <h2 class="td-label section-label">Coach &amp; dietitian</h2>
+        <section class="card">
+        <h3 class="td-label section-label">Coach</h3>
         <div id="settings-coach"></div>
-        <h3 class="settings-persona-h">🥗 Dietitian</h3>
+        <h3 class="td-label section-label">Dietitian</h3>
         <div id="settings-diet"></div>
         <div>
-          <button class="settings-save" id="settings-save">Save personas</button>
+          <button class="btn-sec" id="settings-save">Save personas</button>
           <span class="settings-status" id="settings-status"></span>
         </div>
 
-        <h3 class="settings-persona-h">🎙️ Dictation</h3>
-        <p class="course-source">Languages for the mic dictation button (cycles through this list). Use BCP-47 codes, comma-separated.</p>
+        </section>
+
+        <h2 class="td-label section-label">Dictation</h2>
+        <section class="card">
         <div class="goal-form" id="settings-dictation-form">
           <label>Dictation languages
             <input id="sd-langs" type="text" placeholder="en-US, he-IL, fr-FR" />
           </label>
-          <p class="course-source" style="margin-top:-4px">Examples: <code>en-US</code>, <code>he-IL</code>, <code>fr-FR</code>, <code>de-DE</code>, <code>es-ES</code>, <code>it-IT</code>. Leave empty to use your browser language + English.</p>
           <div>
-            <button class="settings-save" id="settings-dictation-save" type="button">Save dictation languages</button>
+            <button class="btn-sec" id="settings-dictation-save" type="button">Save dictation languages</button>
             <span class="settings-status" id="settings-dictation-status"></span>
           </div>
+        </div>
+        </section>
         </div>
       </div>
 
 
       <!-- More: the panels that don't have their own tab -->
       <div id="panel-more" class="panel">
-        <div class="panel-header"><h2>More</h2></div>
+        <div class="page">
+        <header class="page-header">
+          <h1>More</h1>
+        </header>
         <ul class="more-list">
           <li><button type="button" class="more-item" data-panel="race">Race</button></li>
           <li><button type="button" class="more-item" data-panel="profile">Profile</button></li>
@@ -310,6 +338,7 @@
           <li><button type="button" class="more-item" data-panel="progress">Progress</button></li>
           <li><button type="button" class="more-item" data-panel="settings">Settings</button></li>
         </ul>
+        </div>
       </div>
 
     </main>
