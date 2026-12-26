@@ -11,6 +11,9 @@ from api import activity_types
 from api.strava import read_plan
 
 AVERAGE_WEEKS = 4
+LOOKAHEAD_DAYS = 14
+_METRIC_NAMES = {"sleep_duration": "sleep duration", "sleep_score": "sleep score",
+                 "hrv_rmssd": "HRV", "resting_hr": "resting HR"}
 
 
 def _num(value) -> float | None:
@@ -50,6 +53,57 @@ def run_done(plan: dict, activities: list[dict]) -> bool:
                 and any(activity_types.matches_session(a["type"], s["session"]) for s in plan["sessions"])):
             return True
     return False
+
+
+def verdict(metrics: dict, plan: dict) -> dict:
+    """The Today headline and one reason, from fixed rules (no model call).
+    A rest day wins, then the worst rating. Better than normal counts as normal."""
+    if plan["has_plan"] and not plan["sessions"]:
+        return {"headline": "Rest day.", "reason": "Your plan has no session today."}
+    rated = {name: m["rating"] for name, m in metrics.items() if m["rating"]}
+    for level, headline, words in (("off", "Rest or go very easy.", "off"),
+                                   ("watch", "Take it easy.", "worth watching")):
+        names = [_METRIC_NAMES[name] for name, r in rated.items() if r == level]
+        if names:
+            listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+            verb = "is" if len(names) == 1 else "are"
+            return {"headline": headline,
+                    "reason": f"Your {listed} {verb} {words}."}
+    if not rated:
+        return {"headline": "No recovery read.", "reason": "There is no recovery rating for today yet."}
+    return {"headline": "Good to go.", "reason": "Nothing in your recovery is worse than normal."}
+
+
+def with_status(plan: dict, activities: list[dict] | None, past: bool = False) -> dict:
+    """Mark each session done (an activity of its sport that day) or, on a past
+    day, missed. Unknown activities (None) give neither."""
+    sessions = []
+    for s in plan["sessions"]:
+        status = None
+        if activities is not None:
+            if any(a.get("date") == plan["date"]
+                   and activity_types.matches_session(a.get("type", ""), s["session"])
+                   for a in activities):
+                status = "done"
+            elif past:
+                status = "missed"
+        sessions.append({**s, "status": status})
+    return {**plan, "sessions": sessions}
+
+
+def next_session(today_plan: dict, run_is_done: bool, week_start: date) -> dict | None:
+    """The first session still to do: today's unless today's run is done, else
+    the first planned one in the next LOOKAHEAD_DAYS. `today_plan` has statuses."""
+    if not run_is_done:
+        for s in today_plan["sessions"]:
+            if s["status"] != "done":
+                return {"date": today_plan["date"], "session": s}
+    today = date.fromisoformat(today_plan["date"])
+    for ahead in range(1, LOOKAHEAD_DAYS + 1):
+        plan = day_plan(today + timedelta(days=ahead), week_start)
+        if plan["sessions"]:
+            return {"date": plan["date"], "session": plan["sessions"][0]}
+    return None
 
 
 def yesterday_runs(today: date, activities: list[dict]) -> list[dict]:

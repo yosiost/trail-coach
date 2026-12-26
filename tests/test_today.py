@@ -364,6 +364,64 @@ def test_hrv_status_without_a_value_gives_no_light():
     assert m["value"] is None and m["rating"] is None and m["status"] == "BALANCED"
 
 
+# ── Verdict, statuses and the next session ──────────────────────────────────
+
+def _metrics(**ratings):
+    names = ("sleep_duration", "sleep_score", "hrv_rmssd", "resting_hr")
+    return {n: {"rating": ratings.get(n, "normal")} for n in names}
+
+
+SESSION = {"has_plan": True, "sessions": [{"session": "Easy run"}]}
+
+
+@pytest.mark.parametrize("ratings,headline", [
+    ({}, "Good to go."),
+    ({"hrv_rmssd": "watch"}, "Take it easy."),
+    ({"hrv_rmssd": "watch", "resting_hr": "off"}, "Rest or go very easy."),
+    ({"sleep_score": None}, "Good to go."),
+])
+def test_verdict_follows_the_worst_rating(ratings, headline):
+    assert today_view.verdict(_metrics(**ratings), SESSION)["headline"] == headline
+
+
+def test_verdict_reason_names_the_metrics():
+    got = today_view.verdict(_metrics(sleep_score="off", hrv_rmssd="off", resting_hr="off"), SESSION)
+    assert got["reason"] == "Your sleep score, HRV and resting HR are off."
+    assert today_view.verdict(_metrics(resting_hr="watch"), SESSION)["reason"] == "Your resting HR is worth watching."
+
+
+def test_rest_day_wins_and_no_plan_is_not_a_rest_day():
+    off = _metrics(resting_hr="off")
+    assert today_view.verdict(off, {"has_plan": True, "sessions": []})["headline"] == "Rest day."
+    assert today_view.verdict(off, {"has_plan": False, "sessions": []})["headline"] == "Rest or go very easy."
+
+
+def test_no_ratings_is_not_good_to_go():
+    nothing = {n: {"rating": None} for n in _metrics()}
+    assert today_view.verdict(nothing, SESSION)["headline"] == "No recovery read."
+
+
+def test_session_status_needs_a_matching_sport():
+    plan = {"date": TODAY.isoformat(), "sessions": [{"session": "Hill repeats"}, {"session": "Yoga"}]}
+    got = today_view.with_status(plan, [_act(TODAY.isoformat())])
+    assert [s["status"] for s in got["sessions"]] == ["done", None]
+    got = today_view.with_status(plan, [], past=True)
+    assert [s["status"] for s in got["sessions"]] == ["missed", "missed"]
+    got = today_view.with_status(plan, None, past=True)
+    assert [s["status"] for s in got["sessions"]] == [None, None]
+
+
+def test_next_session_is_the_first_not_done():
+    _save_plan()
+    plan = today_view.with_status(today_view.day_plan(TODAY, WEEK), [])
+    assert today_view.next_session(plan, False, WEEK)["session"]["session"] == "Hill repeats"
+    # Run done: Saturday is rest, so Sunday of the next week.
+    got = today_view.next_session(plan, True, WEEK)
+    assert got["date"] == "2026-12-27" and got["session"]["session"] == "Long run"
+    later = {"date": "2027-02-01", "sessions": []}
+    assert today_view.next_session(later, False, WEEK) is None
+
+
 # ── Endpoint ────────────────────────────────────────────────────────────────
 
 @pytest.fixture
@@ -387,6 +445,8 @@ def test_today_with_nothing_connected(client):
     assert data["wellness"] == {"connected": False, "demo": False, "has_data": False,
                                 "missing": [], "error": None}
     assert data["yesterday"] is None and data["activity_source"] == "none"
+    assert data["goal"] is None and data["next"] is None
+    assert data["verdict"]["headline"] == "No recovery read."
     assert data["week"]["totals"]["km"]["done"] is None
 
 
@@ -412,6 +472,28 @@ def test_today_failed_activity_fetch_is_unknown_not_zero(client, monkeypatch):
     assert data["activity_error"] == "Garmin rate limited"
     assert data["yesterday"] is None
     assert data["week"]["totals"]["km"] == {"done": None, "planned": None, "avg_4w": None}
+
+
+def test_today_marks_done_and_missed_and_picks_the_next_session(client, monkeypatch):
+    _save_plan()
+    db.set_race_config_blob("plan_csv", PLAN.replace(
+        "W1,2026-12-25", "W1,2026-12-24,Thu,Base,Tempo run,9,200,50,Z3,6,\nW1,2026-12-25"))
+    _fake_garmin(monkeypatch, [])
+    monkeypatch.setattr(garmin_personal, "fetch_activities", lambda s, e: ([], None))
+    data = client.get("/api/today").get_json()
+    assert data["goal"] == {"name": "Race", "date": "2027-03-01"}
+    assert [s["status"] for s in data["plan"]["yesterday"]["sessions"]] == ["missed"]
+    assert data["next"]["date"] == "2026-12-25" and data["next"]["session"]["session"] == "Hill repeats"
+
+    import server
+    server._range_cache.clear()
+    server._activity_cache.clear()
+    monkeypatch.setattr(garmin_personal, "fetch_activities",
+                        lambda s, e: ([_act(TODAY.isoformat())], None))
+    data = client.get("/api/today?force=1").get_json()
+    assert data["plan"]["run_done"] is True
+    assert data["plan"]["today"]["sessions"][0]["status"] == "done"
+    assert data["next"]["date"] == "2026-12-27"
 
 
 def test_chat_context_does_not_read_or_fetch_wellness(client, monkeypatch):

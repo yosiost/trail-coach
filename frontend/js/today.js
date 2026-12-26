@@ -2,22 +2,25 @@
 
 const TODAY_METRICS = [
   ["sleep_duration", "Sleep"], ["sleep_score", "Sleep score"],
-  ["hrv_rmssd", "HRV (overnight)"], ["resting_hr", "Resting HR"],
+  ["hrv_rmssd", "HRV"], ["resting_hr", "Resting HR"],
 ];
 let todayCharts = [];
 let todayRequest = 0;
 
 function fmtMinutes(min) {
   const total = Math.round(min);
-  const h = Math.floor(total / 60), m = total % 60;
-  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function metricParts(key, v) {
+  if (key === "sleep_duration") return [fmtMinutes(v / 60), "h"];
+  if (key === "hrv_rmssd") return [`${Math.round(v)}`, "ms"];
+  if (key === "resting_hr") return [`${Math.round(v)}`, "bpm"];
+  return [`${Math.round(v)}`, ""];
 }
 
 function fmtMetric(key, v) {
-  if (key === "sleep_duration") return fmtMinutes(v / 60);
-  if (key === "hrv_rmssd") return `${Math.round(v)} ms`;
-  if (key === "resting_hr") return `${Math.round(v)} bpm`;
-  return `${Math.round(v)}`;
+  return metricParts(key, v).filter(Boolean).join(" ");
 }
 
 function fmtDay(iso) {
@@ -37,10 +40,22 @@ function wellnessNote(w) {
   return notes.map(n => `<p class="td-note">${escHtml(n)}</p>`).join("");
 }
 
+// A rating or better-side label -> the status word and its colour.
+function metricStatus(label) {
+  if (!label) return null;
+  if (label === "normal" || label === "watch" || label === "off") return [label, label];
+  return [label.replace(" normal", ""), "better"];  // "above normal" / "below normal"
+}
+
 function metricCard(key, label, m, minNights) {
   const has = m.value != null;
+  const status = metricStatus(m.label);
+  const [value, unit] = has ? metricParts(key, m.value) : ["—", ""];
   let sub;
-  if (m.normal) sub = `Normal ${fmtMetric(key, m.normal.low)} – ${fmtMetric(key, m.normal.high)}`;
+  if (m.normal) {
+    const [low] = metricParts(key, m.normal.low), [high, rangeUnit] = metricParts(key, m.normal.high);
+    sub = `Normal ${low}–${high} ${rangeUnit}`.trim();
+  }
   else sub = `Building your normal: ${m.baseline_nights}/${minNights} nights`;
   const extra = [];
   if (m.average != null) {
@@ -48,10 +63,10 @@ function metricCard(key, label, m, minNights) {
     extra.push(`7-night avg ${fmtMetric(key, m.average)}${flag}`);
   }
   if (m.status) extra.push(`Garmin: ${m.status.toLowerCase()}`);
-  return `<div class="td-card${m.rating ? ` rating-${m.rating}` : ""}">
-    <span class="td-light">${m.label || ""}</span>
-    <div class="td-label">${label}</div>
-    <div class="td-value">${has ? fmtMetric(key, m.value) : "—"}</div>
+  return `<div class="td-card${status && status[1] !== "normal" ? " td-attention" : ""}">
+    <div class="td-head"><span class="td-label">${label}</span>${
+      status ? `<span class="td-light status-${status[1]}">${status[0]}</span>` : ""}</div>
+    <div class="td-value">${value}${unit ? `<span class="td-unit">${unit}</span>` : ""}</div>
     <div class="td-sub">${has ? "" : "No reading for last night. "}${escHtml(sub)}</div>
     ${extra.map(line => `<div class="td-sub">${escHtml(line)}</div>`).join("")}
     ${m.series.length ? `<div class="td-chart"><canvas id="td-chart-${key}"></canvas></div>` : ""}
@@ -70,13 +85,21 @@ function metricChart(key, m, night) {
   });
   const band = v => days.map(() => v);
   const hidden = { borderWidth: 0, pointRadius: 0, pointHitRadius: 0 };
+  // Line and band follow the tile: light ink on a dark tile, dark ink on a light one.
+  const style = getComputedStyle(canvas);
+  const light = canvas.closest(".td-attention") != null;
+  const line = style.getPropertyValue(light ? "--ink-dark" : "--ink").trim();
+  const data = days.map(d => byDate[d] ?? null);
+  const last = data.reduce((found, v, i) => v == null ? found : i, -1);
+  // Solid last point; a night between two gaps has no line, so it gets a dot too.
+  const dots = data.map((v, i) => v == null ? 0 : i === last ? 3.5 : data[i - 1] == null && data[i + 1] == null ? 2 : 0);
   const datasets = [{
-    data: days.map(d => byDate[d] ?? null), borderColor: "#f97316", backgroundColor: "#f97316",
-    borderWidth: 1.5, pointRadius: 2, pointHitRadius: 8, tension: 0.2,
+    data, borderColor: line, backgroundColor: line, pointBackgroundColor: line,
+    borderWidth: 2, pointRadius: dots, pointHoverRadius: 4, pointHitRadius: 8, tension: 0.2, clip: false,
   }];
   if (m.normal) {
     datasets.push(
-      { ...hidden, data: band(m.normal.high), fill: "+1", backgroundColor: "rgba(34,197,94,0.14)" },
+      { ...hidden, data: band(m.normal.high), fill: "+1", backgroundColor: `${line}22` },
       { ...hidden, data: band(m.normal.low) },
     );
   }
@@ -99,32 +122,80 @@ function metricChart(key, m, night) {
   }));
 }
 
-function sessionCard(heading, plan) {
-  let body;
-  if (!plan.has_plan) body = `<div class="td-sub">No plan for this week.</div>`;
-  else if (!plan.sessions.length) body = `<div class="td-title">Rest day</div>`;
-  else body = plan.sessions.map(s => {
-    const facts = [
-      s.km ? `${s.km} km` : "", s.vert ? `${s.vert} m↑` : "",
-      s.duration_min ? fmtMinutes(s.duration_min) : "", s.zone || "",
-    ].filter(Boolean).join(" · ");
-    return `<div class="td-title" dir="auto">${escHtml(s.session)}</div>
-      <div class="td-sub">${escHtml(facts)}</div>
-      ${s.notes ? `<div class="td-sub" dir="auto">${escHtml(s.notes)}</div>` : ""}`;
-  }).join("");
-  return `<div class="td-card"><div class="td-label">${heading} · ${fmtDay(plan.date)}</div>${body}</div>`;
+// Topographic decoration: contour lines behind the header, one elevation line on the hero.
+const CONTOURS = `<svg class="td-contours" viewBox="0 0 400 180" preserveAspectRatio="none" aria-hidden="true">${
+  [0, 24, 48, 72, 96, 120, 144].map(y =>
+    `<path d="M0 ${y + 22}C60 ${y - 6} 120 ${y + 2} 180 ${y + 20}S310 ${y + 44} 400 ${y + 6}"/>`).join("")}</svg>`;
+const ELEVATION = `<svg class="td-elevation" viewBox="0 0 120 22" aria-hidden="true"><path d="M1 20L18 14L29 17L47 5L58 11L70 8L86 2L99 13L119 9"/></svg>`;
+
+function sessionFacts(s) {
+  return [
+    s.km ? `${s.km} km` : "", s.vert ? `${s.vert} m↑` : "",
+    s.duration_min ? `${fmtMinutes(s.duration_min)} h` : "", s.zone || "",
+  ].filter(Boolean).join(" · ");
 }
 
-function yesterdayCards(runs, source, error) {
+function todayHeader(data) {
+  const goal = data.goal
+    ? `${data.goal.name} · ${new Date(`${data.goal.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}`
+    : "";
+  return `<header class="td-header">${CONTOURS}
+    <p class="td-eyebrow">${fmtDay(data.today)}${goal ? ` · <span dir="auto">${escHtml(goal)}</span>` : ""}</p>
+    <h1>${escHtml(data.verdict.headline)}</h1>
+    <p class="td-lead">${escHtml(data.verdict.reason)}</p>
+  </header>`;
+}
+
+function dayName(iso, today) {
+  const days = Math.round((new Date(`${iso}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000);
+  return { "-1": "Yesterday", "0": "Today", "1": "Tomorrow" }[days] || fmtDay(iso);
+}
+
+function heroCard(next, today) {
+  const s = next.session;
+  return `<div class="td-hero">
+    <div class="td-label">Next · ${dayName(next.date, today)}</div>
+    <h2 dir="auto">${escHtml(s.session)}</h2>
+    <p>${escHtml(sessionFacts(s))}</p>
+    ${s.notes ? `<p dir="auto">${escHtml(s.notes)}</p>` : ""}${ELEVATION}
+  </div>`;
+}
+
+function sessionRow(when, title, facts, status, notes) {
+  const colour = { done: "normal", missed: "off" }[status];
+  return `<div class="td-card td-row">
+    <div class="td-head"><span class="td-label">${when}</span>${
+      status ? `<span class="td-light status-${colour}">${status}</span>` : ""}</div>
+    <div class="td-title" dir="auto">${escHtml(title)}</div>
+    ${facts ? `<div class="td-sub">${escHtml(facts)}</div>` : ""}
+    ${notes ? `<div class="td-sub" dir="auto">${escHtml(notes)}</div>` : ""}
+  </div>`;
+}
+
+// Every session of a day except the one on the hero card; says when there is none.
+function dayRows(plan, today, next) {
+  const when = dayName(plan.date, today);
+  if (!plan.has_plan) return sessionRow(when, "No plan for this week.", "", null);
+  if (!plan.sessions.length) return sessionRow(when, "Rest day", "", null);
+  const hero = next && next.date === plan.date
+    ? plan.sessions.findIndex(s => s.session === next.session.session && s.status !== "done") : -1;
+  return plan.sessions.filter((_, i) => i !== hero)
+    .map(s => sessionRow(when, s.session, sessionFacts(s), s.status, s.notes)).join("");
+}
+
+// What was run yesterday, and any planned session that was missed.
+function yesterdayRows(data) {
+  const runs = data.yesterday;
   if (runs == null) {
-    const why = source === "none" ? "No activity source connected." : (error || "Couldn't load activities.");
-    return `<div class="td-card"><div class="td-sub">${escHtml(why)}</div></div>`;
+    const why = data.activity_source === "none" ? "No activity source connected." : (data.activity_error || "Couldn't load activities.");
+    return sessionRow("Yesterday", why, "", null);
   }
-  if (!runs.length) return `<div class="td-card"><div class="td-sub">No runs recorded.</div></div>`;
-  return runs.map(r => `<div class="td-card">
-    <div class="td-title" dir="auto">${escHtml(r.name)}</div>
-    <div class="td-sub">${r.distance_km} km · ${fmtMinutes(r.duration_min)} · ${r.elev_gain_m} m↑</div>
-  </div>`).join("");
+  const rows = runs.map(r => sessionRow("Yesterday", r.name,
+    `${r.distance_km} km · ${fmtMinutes(r.duration_min)} h · ${r.elev_gain_m} m↑`, "done"));
+  // With no run to show, a completed yoga or strength session gets its own row.
+  data.plan.yesterday.sessions.filter(s => s.status === "missed" || (s.status === "done" && !runs.length))
+    .forEach(s => rows.push(sessionRow("Yesterday", s.session, sessionFacts(s), s.status)));
+  return rows.join("") || sessionRow("Yesterday", "No runs recorded.", "", null);
 }
 
 function weekTable(week) {
@@ -155,7 +226,6 @@ async function loadToday(force = false) {
 
   todayCharts.forEach(c => c.destroy());
   todayCharts = [];
-  document.getElementById("today-title").textContent = `Today · ${fmtDay(data.today)}`;
 
   const { recovery, wellness, plan } = data;
   const cards = wellness.has_data
@@ -163,13 +233,15 @@ async function loadToday(force = false) {
         metricCard(key, label, recovery.metrics[key], recovery.min_baseline_nights)).join("")}</div>`
     : (wellness.connected && !wellness.missing.length && !wellness.error
         ? `<p class="td-note">No sleep, HRV or resting HR readings from Garmin yet.</p>` : "");
-  const sessions = [sessionCard("Today", plan.today), sessionCard("Tomorrow", plan.tomorrow)];
-  if (plan.run_done) sessions.reverse();
+  const { next, today } = data;
+  // Rows for today and tomorrow. A day whose only session is on the hero adds none.
+  const rows = dayRows(plan.today, today, next) + dayRows(plan.tomorrow, today, next);
 
   body.innerHTML = `
-    <h3>Last night</h3>${wellnessNote(wellness)}${cards}
-    <h3>${plan.run_done ? "Next up · today's run is done" : "Sessions"}</h3>${sessions.join("")}
-    <h3>Yesterday's runs</h3>${yesterdayCards(data.yesterday, data.activity_source, data.activity_error)}
+    ${todayHeader(data)}
+    ${wellnessNote(wellness)}${cards}
+    ${next ? heroCard(next, today) : ""}
+    <h3>Sessions</h3>${rows}${yesterdayRows(data)}
     <h3>This week</h3>
     ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
     ${weekTable(data.week)}`;
