@@ -28,6 +28,7 @@ from api import persona
 from api import planner
 from api import today as today_view
 from api import wellness
+from api import garmin_errors
 from api import turns
 from api.auth import login_required, init_auth
 from api.athlete_time import DEFAULT_ATHLETE_TZ, get_athlete_timezone_name, athlete_today
@@ -172,22 +173,8 @@ def strava_webhook_event():
     aspect     = event.get("aspect_type")
     logging.info("Strava webhook received: object_type=%s aspect_type=%s", obj_type, aspect)
     if obj_type == "activity" and aspect in ("create", "update"):
-        try:
-            start, end = week_bounds(False)
-            logging.info("Webhook: fetching this-week activities %s – %s", start, end)
-            this_week, err = fetch_activities(start, end)
-            logging.info("Webhook: this_week fetched %d activities, error=%s", len(this_week), err)
-            _activity_cache["this_week"] = this_week
-            _activity_cache["fetch_error"] = err
-            _activity_cache["fetch_failed"] = bool(err)
-            _activity_cache["refreshed_at"] = athlete_today().isoformat()
-            _activity_cache["refreshed_ts"] = time.time()
-            _activity_cache["week_start"] = start.isoformat()
-            _save_cache(_activity_cache)
-            _invalidate_context_cache()
-            logging.info("Webhook: cache saved OK")
-        except Exception as e:
-            logging.exception("Webhook: cache update failed: %s", e)
+        _refresh_cache_now()  # a failed fetch keeps the known activities
+        _invalidate_context_cache()
     return jsonify({"ok": True})
 
 
@@ -202,8 +189,8 @@ def weeks_list():
 
 def _refresh_cache_now() -> str | None:
     """Fetch fresh activities from the configured source, update cache, return
-    error string or None. A failed fetch keeps the previous activities (it only
-    stamps the time, so polling backs off instead of retrying every request)."""
+    error string or None. A failed fetch keeps the previous activities and is
+    counted, so polling retries after a short, growing delay."""
     try:
         start, end = week_bounds(False)
         logging.info("Force-refresh: fetching this-week activities %s – %s", start, end)
@@ -217,6 +204,7 @@ def _refresh_cache_now() -> str | None:
             _activity_cache["fetch_failed"] = bool(err)  # this_week is unknown, not empty
         _activity_cache["fetch_error"] = err
         _activity_cache["refreshed_ts"] = time.time()
+        _activity_cache["failures"] = _activity_cache.get("failures", 0) + 1 if err else 0
         _save_cache(_activity_cache)
         return err
     except Exception as e:
@@ -226,18 +214,28 @@ def _refresh_cache_now() -> str | None:
 
 def _refresh_if_stale() -> None:
     """Poll a pull-only source (Garmin) when the current-week cache is older
-    than ACTIVITY_POLL_SECONDS or belongs to a previous week."""
+    than ACTIVITY_POLL_SECONDS (sooner after a failed fetch) or belongs to a
+    previous week."""
     if activity_source() != "garmin":
         return
     current_start = week_bounds(False)[0].isoformat()
     def stale() -> bool:
+        failures = _activity_cache.get("failures", 0)
+        wait = (garmin_errors.retry_delay(failures, ACTIVITY_POLL_SECONDS) if failures
+                else ACTIVITY_POLL_SECONDS)
         return (_activity_cache.get("week_start") != current_start
-                or time.time() - _activity_cache.get("refreshed_ts", 0) > ACTIVITY_POLL_SECONDS)
+                or time.time() - _activity_cache.get("refreshed_ts", 0) > wait)
     if not stale():
         return
     with _refresh_lock:
         if stale():  # another request may have refreshed while we waited
             _refresh_cache_now()
+
+
+def _cache_status() -> dict:
+    """What get_this_week needs to know about the cached current week."""
+    return {"fetch_error": _activity_cache.get("fetch_error"),
+            "unknown": bool(_activity_cache.get("fetch_failed"))}
 
 
 @app.get("/api/week")
@@ -262,7 +260,8 @@ def week():
         logging.info("week endpoint: start=%s force=%s is_current=%s cache_hit=%s cache_size=%s",
                      start_str, force, is_current, cached is not None, len(cached) if cached else 0)
         try:
-            return jsonify(get_this_week(injected_activities=cached, week_start=week_start))
+            return jsonify(get_this_week(injected_activities=cached, week_start=week_start,
+                                         **(_cache_status() if is_current else {})))
         except Exception as e:
             logging.exception("get_this_week failed: %s", e)
             return jsonify({"error": str(e)}), 500
@@ -278,7 +277,8 @@ def week():
         logging.info("week endpoint (legacy): next=%s force=%s cache_size=%s",
                      next_week_flag, force, len(cached_activities) if cached_activities else 0)
         try:
-            return jsonify(get_this_week(next_week_flag, injected_activities=cached_activities))
+            return jsonify(get_this_week(next_week_flag, injected_activities=cached_activities,
+                                         **({} if next_week_flag else _cache_status())))
         except Exception as e:
             logging.exception("get_this_week (legacy) failed: %s", e)
             return jsonify({"error": str(e)}), 500
@@ -768,7 +768,10 @@ def build_context() -> str:
         lines.append(f"(could not load goal: {e})")
 
     try:
-        week = get_this_week(injected_activities=cached_activities)
+        week = get_this_week(injected_activities=cached_activities, **_cache_status())
+        if week["activities_unknown"]:
+            lines.append(f"Completed activities are unavailable ({week['garmin_error']}). "
+                         "Do not treat any session as missed or the done totals as real.")
         lines.append(f"Current week: {week['week_num']} · {week['phase']} · {week['week_label']}")
         s = week["summary"]
         lines.append(f"Week progress: {s['done_km']}/{s['plan_km']} km, {s['done_vert']}/{s['plan_vert']}m↑ ({s['pct']}%)")

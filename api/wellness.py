@@ -21,7 +21,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
-from api import garmin_personal
+from api import garmin_errors, garmin_personal
 from api.db import (
     delete_demo_wellness, get_config_blob, set_config_blob, upsert_wellness,
 )
@@ -193,7 +193,8 @@ def sync_state() -> dict:
 
 
 def sync(today: date, max_age_s: int = 0) -> None:
-    """Pull wellness from Garmin unless the last attempt is younger than max_age_s.
+    """Pull wellness from Garmin unless the last attempt is younger than max_age_s
+    (after a failed attempt, the shorter retry backoff).
 
     The first run backfills BACKFILL_DAYS. `through` only advances when every
     request succeeded, so a failed range is asked for again next time."""
@@ -201,6 +202,9 @@ def sync(today: date, max_age_s: int = 0) -> None:
         return
     with _sync_lock:
         state = sync_state()
+        fails = state.get("fails", 0)
+        if fails:
+            max_age_s = garmin_errors.retry_delay(fails, max_age_s)
         if time.time() - state.get("at", 0) < max_age_s:
             return
         start = today - timedelta(days=BACKFILL_DAYS)
@@ -227,7 +231,8 @@ def sync(today: date, max_age_s: int = 0) -> None:
         logging.info("wellness sync %s – %s: %d readings, missing=%s error=%s",
                      start, today, len(rows), missing, error)
         set_config_blob(_STATE_KEY, json.dumps(
-            {"at": time.time(), "through": through, "missing": missing, "error": error}))
+            {"at": time.time(), "through": through, "missing": missing, "error": error,
+             "fails": fails + 1 if error else 0}))
 
 
 # ── Demo data ───────────────────────────────────────────────────────────────

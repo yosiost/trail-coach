@@ -886,7 +886,7 @@ const weekSelect = document.getElementById("week-select");
 function zoneClass(z) { return z ? `zone-${z.replace(/[^A-Za-z0-9]/g, "")}` : ""; }
 
 function statusBadge(status) {
-  const labels = { done: "Done", missed: "Missed", today: "Today", future: "—", rest: "Rest" };
+  const labels = { done: "Done", missed: "Missed", today: "Today", future: "—", rest: "Rest", unknown: "—" };
   return `<span class="badge badge-${status}">${labels[status] || status}</span>`;
 }
 
@@ -918,12 +918,12 @@ function renderWeek(data) {
   titleEl.textContent = `${data.week_num} · ${data.phase} · ${data.week_label}`;
   const s = data.summary;
   const errorHtml = data.garmin_error
-    ? `<div style="color:var(--missed);margin-left:auto">⚠ ${(SOURCE_LINKS[data.source] || {label: "Activities"}).label}: ${data.garmin_error}</div>`
+    ? `<div style="color:var(--missed);margin-left:auto">⚠ ${escapeHtml(data.garmin_error)}</div>`
     : "";
   summaryEl.innerHTML = `
-    <div>Distance: <span>${s.done_km} / ${s.plan_km} km</span></div>
-    <div>Vert: <span>${s.done_vert} / ${s.plan_vert} m</span></div>
-    <div>Progress: <span>${s.pct}%</span></div>
+    <div>Distance: <span>${data.activities_unknown ? "—" : s.done_km} / ${s.plan_km} km</span></div>
+    <div>Vert: <span>${data.activities_unknown ? "—" : s.done_vert} / ${s.plan_vert} m</span></div>
+    <div>Progress: <span>${data.activities_unknown ? "—" : `${s.pct}%`}</span></div>
     ${errorHtml}
   `;
 

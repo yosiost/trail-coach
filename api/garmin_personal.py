@@ -19,10 +19,11 @@ import json
 import logging
 import os
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
+
+from api import garmin_errors
 
 BASE_URL = os.environ.get("GARMIN_PERSONAL_API_BASE_URL", "https://personal.connectapi.garmin.com")
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
@@ -118,14 +119,15 @@ def fetch_activities(start: date, end: date) -> tuple[list[dict], str | None]:
         logging.info("garmin_personal: %d activities for %s – %s", len(result), start, end)
         return result, None
     except Exception as e:
-        err = str(e)
-        logging.error("garmin_personal fetch_activities error: %s", err)
-        if "401" in err:
-            _token_cache.clear()
-            return [], "Garmin rejected the Personal API key — check it hasn't expired"
-        if "429" in err:
-            return [], "Garmin rate limited — try again in a moment"
-        return [], err
+        logging.error("garmin_personal fetch_activities error: %s", e)
+        return [], _failure(e) or str(e)
+
+
+def _failure(error: Exception) -> str | None:
+    """Classify a failed call; a rejected key also drops the cached token."""
+    if garmin_errors.status_of(error) == 401:
+        _token_cache.clear()
+    return garmin_errors.describe(error)
 
 
 # ── Wellness (sleep, HRV, resting HR) ───────────────────────────────────────
@@ -147,24 +149,17 @@ def fetch_wellness(start: date, end: date) -> dict:
         _get_access_token()  # a refused key is not a missing permission
     except Exception as e:
         logging.error("garmin_personal wellness token error: %s", e)
-        out["error"] = "Garmin did not accept the Personal API key — check it hasn't expired"
+        out["error"] = _failure(e) or "Could not sign in to Garmin"
         return out
     for key, label, path, params in requests:
         try:
             out[key] = _get_json(path, params)
         except Exception as e:
             logging.error("garmin_personal wellness %s error: %s", key, e)
-            code = e.code if isinstance(e, urllib.error.HTTPError) else None
-            if code == 403:
+            if garmin_errors.status_of(e) == 403:
                 out["missing"].append(label)
                 continue
-            if code == 401:
-                _token_cache.clear()
-                out["error"] = "Garmin rejected the Personal API key — check it hasn't expired"
-            elif code == 429:
-                out["error"] = "Garmin rate limited — try again in a moment"
-            else:
-                out["error"] = f"Could not load {label} from Garmin"
+            out["error"] = _failure(e) or f"Could not load {label} from Garmin"
     return out
 
 
@@ -250,13 +245,7 @@ def fetch_activity_breakdown(activity_id: int) -> dict:
                 lap_count = match.get("lapCount")
         return {"splits": splits, "hr_zone_min": zones, "lap_count": lap_count}
     except Exception as e:
-        err = str(e)
-        logging.error("garmin_personal fetch_activity_breakdown error: %s", err)
-        if "401" in err:
-            _token_cache.clear()
-            return {"error": "Garmin rejected the Personal API key — check it hasn't expired"}
-        if "404" in err:
+        logging.error("garmin_personal fetch_activity_breakdown error: %s", e)
+        if garmin_errors.status_of(e) == 404:
             return {"error": f"Garmin has no activity {activity_id}"}
-        if "429" in err:
-            return {"error": "Garmin rate limited — try again in a moment"}
-        return {"error": err}
+        return {"error": _failure(e) or str(e)}

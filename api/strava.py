@@ -288,7 +288,10 @@ def read_plan(start: date, end: date) -> list[dict]:
     return rows
 
 
-def get_this_week(next_week: bool = False, injected_activities: list | None = None, week_start: date | None = None) -> dict:
+def get_this_week(next_week: bool = False, injected_activities: list | None = None, week_start: date | None = None,
+                  fetch_error: str | None = None, unknown: bool = False) -> dict:
+    """`fetch_error` and `unknown` describe injected activities: the last fetch's
+    error, and whether it left the week unknown (not empty)."""
     if week_start is not None:
         start, end = week_start, week_start + timedelta(days=6)
     else:
@@ -297,11 +300,12 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
 
     is_future = start > athlete_today()
     if injected_activities is not None:
-        activities, error = injected_activities, None
+        activities, error = injected_activities, fetch_error
     elif is_future:
         activities, error = [], None
     else:
         activities, error = fetch_activities(start, end)
+        unknown = bool(error)
 
     act_map: dict[str, list] = {}
     for a in activities:
@@ -331,7 +335,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
             if any(a["counts"] for a in day_acts):
                 status = "done"
             elif d < today:
-                status = "missed"
+                status = "unknown" if unknown else "missed"
             elif d == today:
                 status = "today"
             else:
@@ -363,6 +367,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         "week_num":     plan[0]["week"]  if plan else "",
         "rows":         rows,
         "garmin_error": error,  # key kept for frontend compatibility
+        "activities_unknown": unknown,
         "source":       activity_source(),  # labels the Actual column's links
         "summary": {
             "done_km":   round(done_km, 1),
