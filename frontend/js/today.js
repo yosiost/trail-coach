@@ -42,12 +42,18 @@ function metricCard(key, label, m, minNights) {
   let sub;
   if (m.normal) sub = `Normal ${fmtMetric(key, m.normal.low)} – ${fmtMetric(key, m.normal.high)}`;
   else sub = `Building your normal: ${m.baseline_nights}/${minNights} nights`;
-  if (m.status) sub += ` · Garmin: ${m.status.toLowerCase()}`;
+  const extra = [];
+  if (m.average != null) {
+    const flag = m.average_rating && m.average_rating !== "normal" ? ` (${m.average_rating})` : "";
+    extra.push(`7-night avg ${fmtMetric(key, m.average)}${flag}`);
+  }
+  if (m.status) extra.push(`Garmin: ${m.status.toLowerCase()}`);
   return `<div class="td-card${m.rating ? ` rating-${m.rating}` : ""}">
-    <span class="td-light">${m.rating || ""}</span>
+    <span class="td-light">${m.label || ""}</span>
     <div class="td-label">${label}</div>
     <div class="td-value">${has ? fmtMetric(key, m.value) : "—"}</div>
     <div class="td-sub">${has ? "" : "No reading for last night. "}${escHtml(sub)}</div>
+    ${extra.map(line => `<div class="td-sub">${escHtml(line)}</div>`).join("")}
     ${m.series.length ? `<div class="td-chart"><canvas id="td-chart-${key}"></canvas></div>` : ""}
   </div>`;
 }

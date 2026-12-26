@@ -339,7 +339,7 @@ def today_dashboard():
             history = None if err else activities
             errors.append(err)
 
-        since = today - timedelta(days=wellness.BASELINE_NIGHTS)
+        since = today - timedelta(days=wellness.HISTORY_NIGHTS - 1)
         rows = get_wellness(since.isoformat(), today.isoformat())
         state = wellness.sync_state() if source == "garmin" else {}
 
