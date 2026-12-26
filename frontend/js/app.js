@@ -953,8 +953,7 @@ function actualLine(a) {
   return `<div class="td-sub wk-actual${extra ? " extra" : ""}">${extra ? "Extra · " : "Ran · "}${activityLabel(a)}${parts.join(" · ")}${activityLink(a.id)}</div>`;
 }
 
-function weekDay(row) {
-  const hero = row.status === "today";
+function weekDay(row, hero) {
   const word = { done: "done", missed: "missed", rest: "rest", today: "today" }[row.status];
   const colour = { done: "normal", missed: "off" }[row.status];
   const facts = [
@@ -968,13 +967,14 @@ function weekDay(row) {
   }
   const line = facts.filter(Boolean).join(" · ");
   const actuals = row.actuals || (row.actual ? [row.actual] : []);
+  const name = escHtml(row.session);
   return `<div class="${hero ? "td-hero wk-day" : "td-card td-row wk-day"}">
     <div class="td-head"><span class="td-label">${escHtml(row.day)}</span>${
       word ? `<span class="td-light${colour ? ` status-${colour}` : ""}">${word}</span>` : ""}</div>
-    <div class="td-title" dir="auto">${escHtml(row.session)}</div>
-    ${line ? `<div class="td-sub">${escHtml(line)}</div>` : ""}
+    ${hero ? `<h2 dir="auto">${name}</h2>` : `<div class="td-title" dir="auto">${name}</div>`}
+    ${line ? (hero ? `<p>${escHtml(line)}</p>` : `<div class="td-sub">${escHtml(line)}</div>`) : ""}
     ${detailView && given(row.notes) ? `<div class="td-sub wk-notes" dir="auto">${escHtml(row.notes)}</div>` : ""}
-    ${actuals.map(actualLine).join("")}
+    ${actuals.map(actualLine).join("")}${hero ? ELEVATION : ""}
   </div>`;
 }
 
@@ -985,8 +985,9 @@ function renderWeek(data) {
   rangeEl.textContent = data.week_label;
   summaryEl.innerHTML = (data.garmin_error
     ? `<p class="td-note status-off">${escHtml(data.garmin_error)}</p>` : "") + weekTiles(data);
+  const next = data.rows.find(r => r.status === "today");  // one orange card per screen
   daysEl.innerHTML = data.rows.length
-    ? data.rows.map(weekDay).join("")
+    ? data.rows.map(r => weekDay(r, r === next)).join("")
     : `<p class="td-note">No sessions planned this week.</p>`;
 }
 
@@ -1133,16 +1134,21 @@ function renderPhases(weeks) {
   </div>`).join("");
 }
 
+let openWeeks = new Set();  // weeks the user opened, as last seen unfiltered
+let shownQuery = "";
+
 function renderPlan() {
   const q = planFilter.value.toLowerCase();
   const matches = r => [r.week, r.session, r.phase, r.date].some(v => String(v).toLowerCase().includes(q));
   const today = localToday();
-  const open = new Set([...planWeeksEl.querySelectorAll("details[open]")].map(d => d.dataset.week));
+  // A filter forces weeks open, so don't read that state back.
+  if (!shownQuery) openWeeks = new Set([...planWeeksEl.querySelectorAll("details[open]")].map(d => d.dataset.week));
+  shownQuery = q;
   const html = planWeeks(planRows).map(w => {
     const rows = q ? w.rows.filter(matches) : w.rows;
     if (!rows.length) return "";
     const totals = [`${Math.round(w.km * 10) / 10} km`, `${Math.round(w.vert)} m↑`].join(" · ");
-    return `<details class="pl-week${w.current ? " current" : ""}" data-week="${escHtml(w.week)}"${q || open.has(w.week) ? " open" : ""}>
+    return `<details class="pl-week${w.current ? " current" : ""}" data-week="${escHtml(w.week)}"${q || openWeeks.has(w.week) ? " open" : ""}>
       <summary>
         <span class="td-head"><span class="td-label">${escHtml(w.week)} · ${dateSpan(w.start, w.end)}</span>${
           w.current ? `<span class="td-light">This week</span>` : ""}</span>
@@ -1150,7 +1156,7 @@ function renderPlan() {
         <span class="td-sub">${escHtml(w.phase)}</span>
       </summary>
       ${rows.map(r => `<div class="pl-session${r.date < today ? " past" : ""}">
-        <div class="td-label">${fmtDay(r.date)}</div>
+        <div class="td-label">${fmtDay(r.date)}${r.date === today ? " · Today" : ""}</div>
         <div class="td-title" dir="auto">${escHtml(r.session)}</div>
         <div class="td-sub">${escHtml([given(r.km) ? `${r.km} km` : "", given(r.vert) ? `${r.vert} m↑` : "", given(r.zone) ? r.zone : ""].filter(Boolean).join(" · "))}</div>
       </div>`).join("")}
