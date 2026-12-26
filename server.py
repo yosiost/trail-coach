@@ -25,6 +25,7 @@ from api.chat import (
 from api import metrics as chat_metrics
 from api import onboarding
 from api import persona
+from api import language
 from api import planner
 from api import today as today_view
 from api import wellness
@@ -568,6 +569,44 @@ def persona_config_set():
         return jsonify({"ok": True})
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+
+
+def _content_language_state() -> dict:
+    from api import llm
+    return {"language": language.content_language(), "languages": list(language.LANGUAGES),
+            "model": llm.model_string(), **language.translation_estimate()}
+
+
+@app.get("/api/content-language")
+@login_required
+def content_language_get():
+    return jsonify(_content_language_state())
+
+
+@app.put("/api/content-language")
+@login_required
+def content_language_set():
+    try:
+        language.set_content_language((request.json or {}).get("language", ""))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _invalidate_context_cache()
+    return jsonify(_content_language_state())
+
+
+@app.post("/api/content-language/translate")
+@login_required
+@rate_limited
+def content_language_translate():
+    """Translate the active race's plan notes. Only ever run on request."""
+    try:
+        return jsonify({"ok": True, **language.translate_plan_notes()})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Translation failed: {e}"}), 502
+    finally:
+        _invalidate_context_cache()  # earlier batches may have been saved
 
 
 @app.post("/api/plan/generate")

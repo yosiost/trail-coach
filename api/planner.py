@@ -17,6 +17,7 @@ from api.db import (
     get_race_config_blob, set_race_config_blob, delete_plan_overrides,
 )
 from api.athlete_time import athlete_today
+from api import language
 
 # 3-letter keys so both "Mon" and "Monday" (and the week_start config) resolve.
 _WEEKDAY = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
@@ -173,7 +174,9 @@ def _build_messages(goal: dict, weeks: int, course: dict | None,
             "and Build, peak ~2-3 weeks out, then Taper into race week; the final week ends with "
             "the race. Keep ~80% easy (Z1-Z2). day is one of Mon,Tue,Wed,Thu,Fri,Sat,Sun. "
             "Keep every 'notes' value to at most 6 words. Output ONLY compact minified JSON on a "
-            "single line — no whitespace, no newlines, no trailing commentary."
+            "single line — no whitespace, no newlines, no trailing commentary.\n"
+            f"{language.prompt_rule()} This applies to 'session' and 'notes' values; keep a "
+            "rest day's name exactly 'Rest', and keep 'phase' and 'day' as listed above."
         ),
     }
     user = {

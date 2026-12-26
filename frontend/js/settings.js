@@ -62,10 +62,63 @@ async function loadSettingsTimezone() {
   };
 }
 
+async function loadContentLanguage() {
+  const select = document.getElementById("sc-language");
+  const save = document.getElementById("settings-language-save");
+  const translate = document.getElementById("settings-translate");
+  const status = document.getElementById("settings-language-status");
+  let state;
+  const show = next => {
+    state = next;
+    select.innerHTML = state.languages.map(l => `<option>${l}</option>`).join("");
+    select.value = state.language;
+    translate.textContent = `Translate existing plan notes to ${state.language}`;
+    translate.hidden = !state.notes;
+  };
+  const call = async (url, options) => {
+    const res = await fetch(url, options);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed");
+    return data;
+  };
+  const fail = e => { status.style.color = "var(--missed)"; status.textContent = e.message; };
+  const say = text => { status.style.color = "var(--muted)"; status.textContent = text; };
+  say("");
+  try { show(await call("/api/content-language")); } catch (e) { return fail(e); }
+
+  save.onclick = async () => {
+    say("");
+    try {
+      show(await call("/api/content-language", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: select.value }),
+      }));
+      say("Saved ✓");
+    } catch (e) { fail(e); }
+  };
+  translate.onclick = async () => {
+    try {
+      show(await call("/api/content-language"));  // the plan may have changed since
+      if (!state.notes) return say("Nothing to translate.");
+      if (!confirm(`Translate ${state.notes} plan note(s) of the active race to ${state.language}?\n\n` +
+          `Cost: ${state.calls} model call(s) to ${state.model}, billed to your AI key. ` +
+          `The current notes are overwritten.`)) return;
+      translate.disabled = true;
+      say("Translating…");
+      const done = await call("/api/content-language/translate", { method: "POST" });
+      show(await call("/api/content-language"));
+      say(`Translated ${done.notes} note(s) ✓`);
+      weekLoaded = false; planLoaded = false;
+    } catch (e) { fail(e); }
+    finally { translate.disabled = false; }
+  };
+}
+
 async function renderSettings() {
   if (typeof loadRaces === "function") loadRaces();
   await loadSettingsGoal();
   await loadSettingsTimezone();
+  await loadContentLanguage();
   let cfg = { coach: { mode: "generic", text: "" }, dietitian: { mode: "generic", text: "" } };
   try { cfg = await (await fetch("/api/persona/config")).json(); } catch (e) { /* use defaults */ }
   const coachEd = renderPersonaEditor("coach", cfg.coach);

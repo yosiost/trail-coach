@@ -102,9 +102,9 @@ function sessionCard(heading, plan) {
       s.km ? `${s.km} km` : "", s.vert ? `${s.vert} m↑` : "",
       s.duration_min ? fmtMinutes(s.duration_min) : "", s.zone || "",
     ].filter(Boolean).join(" · ");
-    return `<div class="td-title">${escHtml(s.session)}</div>
+    return `<div class="td-title" dir="auto">${escHtml(s.session)}</div>
       <div class="td-sub">${escHtml(facts)}</div>
-      ${s.notes ? `<div class="td-sub">${escHtml(s.notes)}</div>` : ""}`;
+      ${s.notes ? `<div class="td-sub" dir="auto">${escHtml(s.notes)}</div>` : ""}`;
   }).join("");
   return `<div class="td-card"><div class="td-label">${heading} · ${fmtDay(plan.date)}</div>${body}</div>`;
 }
@@ -116,7 +116,7 @@ function yesterdayCards(runs, source, error) {
   }
   if (!runs.length) return `<div class="td-card"><div class="td-sub">No runs recorded.</div></div>`;
   return runs.map(r => `<div class="td-card">
-    <div class="td-title">${escHtml(r.name)}</div>
+    <div class="td-title" dir="auto">${escHtml(r.name)}</div>
     <div class="td-sub">${r.distance_km} km · ${fmtMinutes(r.duration_min)} · ${r.elev_gain_m} m↑</div>
   </div>`).join("");
 }

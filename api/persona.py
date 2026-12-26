@@ -8,6 +8,7 @@ importable without the LLM stack.
 from __future__ import annotations
 
 from api.db import get_config_blob, set_config_blob
+from api import language
 
 # Personas that have a configurable methodology slot in their prompt.
 PERSONAS = {"coach", "dietitian"}
@@ -63,7 +64,8 @@ def generate_methodology(persona: str, description: str) -> str:
             "Output ONLY a short markdown section that starts with the line "
             "'## Methodology' followed by 4–7 imperative bullet points capturing the "
             "described training/nutrition philosophy. Be specific and practical. "
-            "No preamble, no introduction, no closing remarks, no code fences."
+            "No preamble, no introduction, no closing remarks, no code fences. "
+            f"{language.prompt_rule()} Keep the '## Methodology' heading as written."
         ),
     }
     user = {"role": "user", "content": f"Describe this {role}'s methodology:\n\n{description}"}

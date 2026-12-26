@@ -953,7 +953,7 @@ function renderWeek(data) {
 
     return `<tr>
       <td>${row.day}</td>
-      <td>${row.session}</td>
+      <td dir="auto">${row.session}</td>
       <td>${planned || "—"} ${zone}</td>
       <td>${actual}</td>
       <td>${hrCell}</td>
@@ -989,14 +989,14 @@ function renderDetail(data) {
     }
 
     const notes = row.notes && row.notes !== "—"
-      ? `<div class="detail-notes">${row.notes}</div>` : "";
+      ? `<div class="detail-notes" dir="auto">${row.notes}</div>` : "";
 
     return `<div class="detail-card status-${row.status}">
       <div class="detail-card-header">
         <span class="detail-day">${row.day}</span>
         ${statusBadge(row.status)}
       </div>
-      <div class="detail-session">${row.session}</div>
+      <div class="detail-session" dir="auto">${row.session}</div>
       ${metrics ? `<div class="detail-metrics">${metrics}</div>` : ""}
       ${notes}
       ${actualHtml}
@@ -1084,7 +1084,7 @@ function renderPlan(rows) {
       <td>${r.date}</td>
       <td>${r.week}</td>
       <td>${r.phase}</td>
-      <td>${r.session}</td>
+      <td dir="auto">${r.session}</td>
       <td>${r.km || "—"}</td>
       <td>${r.vert || "—"}</td>
       <td><span class="${zoneClass(r.zone)}">${r.zone || "—"}</span></td>
@@ -1270,7 +1270,7 @@ function renderPredictionHistory(predictions) {
         <span class="prediction-time">${fmtHms(p.predicted_time_hms)}</span>
         <span class="prediction-verdict">${p.verdict}</span>
       </div>
-      <div class="prediction-reasoning">${p.reasoning.replace(/</g, "&lt;")}</div>
+      <div class="prediction-reasoning" dir="auto">${p.reasoning.replace(/</g, "&lt;")}</div>
     </div>
   `).join("");
 }
@@ -1433,7 +1433,7 @@ function renderRacePlan() {
       if (s && s.isEnd) {
         storyHtml = `<div class="race-detail-story">
              <div class="race-detail-story-label">🎥 On course · ${s.story.name}</div>
-             <p>${s.story.text}</p>
+             <p dir="auto">${s.story.text}</p>
            </div>`;
       } else if (s) {
         storyHtml = `<div class="race-detail-story">
@@ -1451,12 +1451,12 @@ function renderRacePlan() {
           <span>~${grade}% avg</span>
         </div>
         ${cutoffLine}
-        <div class="race-detail-notes">${cp.notes}</div>
+        <div class="race-detail-notes" dir="auto">${cp.notes}</div>
         ${storyHtml}`;
     } else {
       detailInner = `
         <div class="race-detail-section">${cp.name} · ${cp.alt}m</div>
-        <div class="race-detail-notes">${cp.notes}</div>`;
+        <div class="race-detail-notes" dir="auto">${cp.notes}</div>`;
     }
 
     return `
@@ -1502,11 +1502,11 @@ async function renderRaceFuel() {
     return `
       <div class="fuel-card${f.crux ? " crux" : ""}">
         <div class="fuel-card-head">
-          <span class="fuel-seg">${f.seg}${f.flag ? ` ${f.flag}` : ""}</span>
+          <span class="fuel-seg" dir="auto">${f.seg}${f.flag ? ` ${f.flag}` : ""}</span>
           <span class="fuel-rate fuel-rate-${rateCls}">~${rate} g/hr</span>
         </div>
         <div class="fuel-card-meta">⏱ ${f.dur} · ${f.carbs}g carbs</div>
-        <div class="fuel-card-food">${f.food}</div>
+        <div class="fuel-card-food" dir="auto">${f.food}</div>
       </div>`;
   }).join("") +
     `<div class="fuel-total">Total ≈ ${data.total_carbs}g carbs across the race</div>`;
@@ -1630,7 +1630,7 @@ async function renderCourse() {
         : `<div class="story-chapter-img story-chapter-img-missing">No footage — 2026 reroute not filmed</div>`}
       <h3>${ch.name}</h3>
       <div class="story-chapter-caption">${ch.caption}</div>
-      <p>${ch.text}</p>
+      <p dir="auto">${ch.text}</p>
     </section>
   `).join("");
   courseLoaded = true;
