@@ -4,8 +4,8 @@
   "description": "Self-hostable AI trail-running coach",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1a1a1a",
-  "theme_color": "#f97316",
+  "background_color": "#0e2420",
+  "theme_color": "#0e2420",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

@@ -3,8 +3,10 @@
 // ── Panel switching ──────────────────────────────────────────────
 let chatShown = false;  // Today is the default, so chat first renders hidden
 function switchPanel(target) {
-  document.querySelectorAll(".nav-item, .tab-item").forEach(n => {
-    n.classList.toggle("active", n.dataset.panel === target);
+  // Panels without a tab of their own are reached through More.
+  const tab = document.querySelector(`.nav-item[data-panel="${target}"]`) ? target : "more";
+  document.querySelectorAll(".nav-item").forEach(n => {
+    n.classList.toggle("active", n.dataset.panel === tab);
   });
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.getElementById(`panel-${target}`).classList.add("active");
@@ -74,7 +76,7 @@ async function renderLocations() {
 }
 
 
-document.querySelectorAll(".nav-item, .tab-item").forEach(item => {
+document.querySelectorAll(".nav-item, .more-item").forEach(item => {
   item.addEventListener("click", () => switchPanel(item.dataset.panel));
 });
 
@@ -1079,7 +1081,7 @@ function renderPlan(rows) {
   planTbody.innerHTML = rows.map(r => {
     const isPast   = r.date < today;
     const isToday  = r.date === today;
-    const rowClass = isToday ? "style='background:#2a1a00'" : isPast ? "style='opacity:0.55'" : "";
+    const rowClass = isToday ? "style='background:var(--contour)'" : isPast ? "style='opacity:0.55'" : "";
     return `<tr ${rowClass}>
       <td>${r.date}</td>
       <td>${r.week}</td>

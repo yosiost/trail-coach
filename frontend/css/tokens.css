@@ -1,0 +1,38 @@
+/* Design tokens: docs/DESIGN.md */
+:root {
+  --ground: #0e2420;
+  --contour: #1f4a41;
+  --tile: #183a33;
+  --tile-line: #2b5a50;
+  --tile-light: #dbeee8;
+  --ink: #eaf4f0;
+  --ink-muted: #b9d6cd;
+  --ink-soft: #8fc1b3;
+  --ink-dark: #0e2420;
+  --ink-dark-muted: #3c5b53;
+  --accent: #ff6a2b;
+  --on-accent: #1f0d03;
+  --accent-line: #ffb18f;
+  --status-normal: #6ee7a8;
+  --status-better: #93c5fd;
+  --status-watch: #fcd34d;
+  --status-off: #fca5a5;
+  --status-better-on-light: #1d4ed8;
+  --status-watch-on-light: #8a5300;
+  --status-off-on-light: #b91c1c;
+  --focus-ring: #ff6a2b;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 14px;
+  --space-5: 16px;
+  --space-6: 22px;
+  --space-7: 28px;
+  --radius-tile: 18px;
+  --radius-card: 22px;
+  --radius-row: 16px;
+  --radius-pill: 28px;
+  --touch-min: 44px;
+  --tabbar-h: 56px;
+  --font-sans: Archivo, system-ui, -apple-system, sans-serif;
+}

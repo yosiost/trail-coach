@@ -344,12 +344,18 @@ def today_dashboard():
         rows = get_wellness(since.isoformat(), today.isoformat())
         state = wellness.sync_state() if source == "garmin" else {}
 
-        today_plan = today_view.day_plan(today, start)
+        today_plan = today_view.with_status(today_view.day_plan(today, start), current)
+        run_done = today_view.run_done(today_plan, current or [])
         yesterday = today - timedelta(days=1)
         yesterday_source = current if yesterday >= start else history
+        recovery = wellness.recovery_view(rows, today)
+        goal = get_active_goal()
         return jsonify({
             "today": today.isoformat(),
-            "recovery": wellness.recovery_view(rows, today),
+            "goal": {"name": goal["race_name"], "date": str(goal["race_date"])} if goal else None,
+            "verdict": today_view.verdict(recovery["metrics"], today_plan),
+            "next": today_view.next_session(today_plan, run_done, start),
+            "recovery": recovery,
             "wellness": {
                 "connected": source == "garmin",
                 "demo": any(r["source"] == "demo" for r in rows),
@@ -360,7 +366,9 @@ def today_dashboard():
             "plan": {
                 "today": today_plan,
                 "tomorrow": today_view.day_plan(today + timedelta(days=1), start),
-                "run_done": today_view.run_done(today_plan, current or []),
+                "run_done": run_done,
+                "yesterday": today_view.with_status(
+                    today_view.day_plan(yesterday, start), yesterday_source, past=True),
             },
             "yesterday": None if yesterday_source is None
                          else today_view.yesterday_runs(today, yesterday_source),
