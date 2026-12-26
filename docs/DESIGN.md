@@ -10,7 +10,7 @@ Chosen on 2026-12-26 from three mockups of the Today tab (Instrument, Alpine edi
 2. **Light means look here.** A metric that is normal sits on a dark `tile`. One that needs attention (above, watch or off) turns into a light `tile-light`. The eye goes to what's unusual without reading.
 3. **One orange thing.** `accent` fills exactly one card per screen: the next session (or the primary button where there is no session). Nothing else is orange.
 4. **Status is a word plus a colour.** NORMAL, ABOVE, WATCH, OFF, DONE, always as a word in `label` style. Colour alone never carries meaning.
-5. **Chunky and round.** Big radii (`radius-tile`, `radius-card`), no hairline tables, no drop shadows, no gradients. Separation comes from tile colour, not borders.
+5. **Chunky and round.** Big radii (`radius-tile`, `radius-card`), no hairline tables, no drop shadows, no gradients. Separation comes from tile colour, not borders. The floating tab bar is the one exception: it has a border and a fade behind it, so it never reads as part of the content.
 6. **One language per screen.** UI in English; coach-written text follows the Content language setting and renders with `dir="auto"`.
 7. **Graphs stay.** Every trend graph the app has keeps its place, restyled to these tokens: a 2px line, a faint normal band, the last point solid, tap for date and value.
 8. **Thumb-sized.** Every tap target is at least `touch-min`.
@@ -20,7 +20,8 @@ Chosen on 2026-12-26 from three mockups of the Today tab (Instrument, Alpine edi
 | Role | Token | Use |
 | --- | --- | --- |
 | Ground | `ground`, `contour` | Page background; contour lines behind the header only |
-| Normal tile | `tile`, `tile-line` | Metrics in range, done sessions, the tab bar |
+| Normal tile | `tile`, `tile-line` | Metrics in range, done sessions, the desktop rail |
+| Tab bar | `tabbar-bg`, `tile-line` | The floating bar on a phone: opaque fill, 1px border |
 | Attention tile | `tile-light` | A metric out of range |
 | Text on dark | `ink`, `ink-muted`, `ink-soft` | Numbers and titles, body, labels and units |
 | Text on light | `ink-dark`, `ink-dark-muted` | Numbers, captions |
@@ -48,7 +49,9 @@ Durations as `h:mm` ("9:32"), distances without decimals unless under 10.
 
 - Header: `space-7` top, `space-6` sides; date and goal in `label`, then headline and lead. Contour lines sit behind it.
 - Content: `space-4` side margins; tiles two per row, `space-2` apart; blocks `space-3` apart.
-- Floating tab bar: `tabbar-h`, `radius-pill`, `tile` fill, `space-4` from the sides and the bottom safe area.
+- Floating tab bar: `tabbar-h`, `radius-pill`, `tabbar-bg` fill with a 1px `tile-line` border, `space-4` from the sides and the bottom safe area.
+- Behind the bar, a fixed 96px fade (plus the safe area) from transparent to `ground`, above the content and click-through.
+- Scrolling content ends with `tabbar-h` + `space-4` + safe area + 24px of padding, so the last card clears the bar.
 - Desktop: content max 960px; tiles four per row; the tab bar becomes a left rail.
 
 ## Navigation
