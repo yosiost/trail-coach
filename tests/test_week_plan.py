@@ -148,6 +148,9 @@ def test_week_table_keeps_planned_and_actual_apart(monkeypatch):
     assert "8 km" in planned and "100 m↑" in planned and "Z2" in planned and "9 km" not in planned
     assert "✓ Done" in actual and "9 km" in actual and "120 m↑" in actual and "8 km" not in actual
     assert "status-off\">Missed" in missed and "wk-act" not in missed
+    # The mark is in the Actual cell, and a day without activities still has an HR cell.
+    assert '<div role="cell"><div class="wk-mark status-normal">' in actual
+    assert missed.count('role="cell"') == 5
     assert "wk-row today" in today and "Missed" not in today and "—</div>" in today
 
 
@@ -158,6 +161,7 @@ def test_week_table_stacks_activities_and_marks_extras(monkeypatch):
     row = _table(week["rows"])[0]
     assert row.count('class="wk-act') == 3 and row.count("wk-act extra") == 1
     assert row.index("9 km") < row.index("4 km") < row.index("Extra") < row.index("30 km")
+    assert "Extra · Ride" in row
     assert "<div>150</div><div>Z3</div>" in row and "<div>118</div><div>Z1</div>" in row
 
 
