@@ -361,7 +361,20 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
             "actual":       day_acts[0] if day_acts else None,
         })
 
+    # The Week tiles: same rules as Today's "This week". The partial plans let the
+    # current week be judged against what was due so far.
+    from . import today as today_view  # today imports this module
+    now = athlete_today().isoformat()
+    totals = {
+        "planned":       today_view._planned(plan),
+        "before_today":  today_view._planned([s for s in plan if s["date"] < now]),
+        "through_today": today_view._planned([s for s in plan if s["date"] <= now]),
+        "done":          None if unknown else today_view._totals(activities, start, end),
+    }
+
     return {
+        "start":        start.isoformat(),
+        "end":          end.isoformat(),
         "week_label":   f"{start.strftime('%b %d')} – {end.strftime('%b %d, %Y')}",
         "phase":        plan[0]["phase"] if plan else "",
         "week_num":     plan[0]["week"]  if plan else "",
@@ -369,6 +382,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         "garmin_error": error,  # key kept for frontend compatibility
         "activities_unknown": unknown,
         "source":       activity_source(),  # labels the Actual column's links
+        "totals": totals,
         "summary": {
             "done_km":   round(done_km, 1),
             "done_vert": done_vert,
