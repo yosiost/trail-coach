@@ -26,10 +26,11 @@ from api.db import (
     delete_demo_wellness, get_config_blob, set_config_blob, upsert_wellness,
 )
 
-BASELINE_NIGHTS = 28      # the athlete's "normal" is the 4 weeks before last night
-MIN_BASELINE_NIGHTS = 14  # fewer is too thin to call anything unusual
+HISTORY_NIGHTS = 60       # nights read and backfilled, last night included
+RECENT_NIGHTS = 7         # averaged, and kept out of "normal" so a drop can't hide in it
+MIN_BASELINE_NIGHTS = 21  # fewer is too thin to call anything unusual
+MIN_RECENT_NIGHTS = 4     # fewer is not a week's average
 GRAPH_NIGHTS = 28
-BACKFILL_DAYS = 28
 RANGE_DAYS = 28           # days per request (checked against a real account)
 RESYNC_DAYS = 2           # late syncs and revisions of recent nights
 WATCH_SD = 1.0            # SDs to the worse side: beyond this is "watch"
@@ -42,8 +43,9 @@ METRICS = {
     "hrv_rmssd":      {"unit": "ms",    "log": True,  "higher_is_worse": False},
     "resting_hr":     {"unit": "bpm",   "log": False, "higher_is_worse": True},
 }
-# Garmin judges HRV against its own multi-week baseline, so its label sets the light.
-HRV_STATUS_RATING = {"BALANCED": "normal", "UNBALANCED": "watch", "LOW": "off", "POOR": "off"}
+# Shown as text beside HRV; the light is always our own rating.
+HRV_STATUSES = {"BALANCED", "UNBALANCED", "LOW", "POOR"}
+_SEVERITY = ("normal", "watch", "off")
 
 _STATE_KEY = "wellness_sync"
 _sync_lock = threading.Lock()
@@ -148,10 +150,31 @@ def rating(value: float | None, baseline: list[float], higher_is_worse: bool,
     return "off" if z > OFF_SD else "watch" if z > WATCH_SD else "normal"
 
 
+def better_side(value: float | None, baseline: list[float], higher_is_worse: bool,
+                log_scale: bool = False) -> str | None:
+    """"above normal" / "below normal" when `value` is outside the band on the
+    side that is not worse, else None."""
+    band_rating = rating(value, baseline, not higher_is_worse, log_scale)
+    if band_rating in (None, "normal"):
+        return None
+    return "below normal" if higher_is_worse else "above normal"
+
+
+def _average(values: list[float], log_scale: bool) -> float | None:
+    """Mean of the recent nights (geometric on the log scale, like the band)."""
+    if log_scale:
+        values = [v for v in values if v > 0]
+    if len(values) < MIN_RECENT_NIGHTS:
+        return None
+    return (statistics.geometric_mean if log_scale else statistics.fmean)(values)
+
+
 def recovery_view(rows: list[dict], today: date) -> dict:
-    """Last night (strictly `today`) against the BASELINE_NIGHTS before it."""
+    """Last night (strictly `today`) and the average of the RECENT_NIGHTS ending
+    with it, each against the older nights of the last HISTORY_NIGHTS."""
     night = today.isoformat()
-    since = (today - timedelta(days=BASELINE_NIGHTS)).isoformat()
+    since = (today - timedelta(days=HISTORY_NIGHTS - 1)).isoformat()
+    recent_since = (today - timedelta(days=RECENT_NIGHTS - 1)).isoformat()
     graph_since = (today - timedelta(days=GRAPH_NIGHTS - 1)).isoformat()
     by_metric: dict[str, dict] = {}
     for r in rows:
@@ -163,22 +186,30 @@ def recovery_view(rows: list[dict], today: date) -> dict:
     metrics = {}
     for name, rule in METRICS.items():
         nights = by_metric.get(name, {})
-        baseline = [v for d, v in sorted(nights.items()) if d < night]
+        worse, log = rule["higher_is_worse"], rule["log"]
+        baseline = [v for d, v in sorted(nights.items()) if d < recent_since]
         value = nights.get(night)
+        average = _average([v for d, v in nights.items() if d >= recent_since], log)
+        ratings = [r for r in (rating(value, baseline, worse, log),
+                               rating(average, baseline, worse, log)) if r]
+        overall = max(ratings, key=_SEVERITY.index, default=None)
+        label = overall
+        if overall == "normal":
+            label = better_side(value, baseline, worse, log) or overall
         metrics[name] = {
             "value": value,
             "unit": rule["unit"],
-            "normal": normal_band(baseline, rule["log"]),
-            "rating": rating(value, baseline, rule["higher_is_worse"], rule["log"]),
+            "normal": normal_band(baseline, log),
+            "rating": overall,
+            "label": label,
+            "average": None if average is None else round(average, 1),
+            "average_rating": rating(average, baseline, worse, log),
             "baseline_nights": len(baseline),
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }
 
     status = str(by_metric.get("hrv_status", {}).get(night, "")).upper()
-    known = status if status in HRV_STATUS_RATING else None
-    metrics["hrv_rmssd"]["status"] = known
-    if known and metrics["hrv_rmssd"]["value"] is not None:
-        metrics["hrv_rmssd"]["rating"] = HRV_STATUS_RATING[known]
+    metrics["hrv_rmssd"]["status"] = status if status in HRV_STATUSES else None
     return {"night": night, "min_baseline_nights": MIN_BASELINE_NIGHTS, "metrics": metrics}
 
 
@@ -196,7 +227,8 @@ def sync(today: date, max_age_s: int = 0) -> None:
     """Pull wellness from Garmin unless the last attempt is younger than max_age_s
     (after a failed attempt, the shorter retry backoff).
 
-    The first run backfills BACKFILL_DAYS. `through` only advances when every
+    The first run backfills HISTORY_NIGHTS, as does the first run after that
+    number grows. `through` only advances when every
     request succeeded, so a failed range is asked for again next time."""
     if not garmin_personal.garmin_personal_configured():
         return
@@ -207,9 +239,10 @@ def sync(today: date, max_age_s: int = 0) -> None:
             max_age_s = garmin_errors.retry_delay(fails, max_age_s)
         if time.time() - state.get("at", 0) < max_age_s:
             return
-        start = today - timedelta(days=BACKFILL_DAYS)
+        start = today - timedelta(days=HISTORY_NIGHTS - 1)
         through = state.get("through")
-        if through:
+        backfilled = state.get("backfilled", 0)
+        if through and backfilled >= HISTORY_NIGHTS:
             start = max(start, min(date.fromisoformat(through), today) - timedelta(days=RESYNC_DAYS))
 
         rows: list[dict] = []
@@ -228,10 +261,11 @@ def sync(today: date, max_age_s: int = 0) -> None:
         upsert_wellness(rows, "garmin")
         if not missing and not error:
             through = today.isoformat()
+            backfilled = HISTORY_NIGHTS
         logging.info("wellness sync %s – %s: %d readings, missing=%s error=%s",
                      start, today, len(rows), missing, error)
         set_config_blob(_STATE_KEY, json.dumps(
-            {"at": time.time(), "through": through, "missing": missing, "error": error,
+            {"at": time.time(), "through": through, "backfilled": backfilled, "missing": missing, "error": error,
              "fails": fails + 1 if error else 0}))
 
 
@@ -245,7 +279,7 @@ def demo_enabled() -> bool:
 def seed_demo(today: date) -> None:
     """Made-up nights up to `today` (same values for the same date)."""
     rows = []
-    for back in range(BASELINE_NIGHTS, -1, -1):
+    for back in range(HISTORY_NIGHTS - 1, -1, -1):
         day = today - timedelta(days=back)
         rnd = random.Random(day.toordinal())
         night = day.isoformat()

@@ -1,5 +1,6 @@
 """Today tab: wellness parser, bands and ratings, sync, and missing data."""
 import io
+import json
 import urllib.error
 from datetime import date, timedelta
 
@@ -68,7 +69,8 @@ def test_parser_odd_responses(payloads):
 
 # ── Bands and ratings ───────────────────────────────────────────────────────
 
-BASE = [50.0, 54.0] * 7  # mean 52, population SD 2
+BASE = [50.0, 54.0] * 11  # mean 52, population SD 2
+OLDER = TODAY - timedelta(days=wellness.RECENT_NIGHTS)  # just past the newest baseline night
 
 
 @pytest.mark.parametrize("value,higher_is_worse,expected", [
@@ -80,45 +82,95 @@ def test_rating_counts_only_the_worse_side(value, higher_is_worse, expected):
     assert wellness.rating(value, BASE, higher_is_worse) == expected
 
 
-def test_no_band_or_rating_under_two_weeks():
-    assert wellness.normal_band(BASE[:13]) is None
-    assert wellness.rating(40, BASE[:13], False) is None
+def test_no_band_or_rating_under_three_weeks():
+    assert wellness.normal_band(BASE[:20]) is None
+    assert wellness.rating(40, BASE[:20], False) is None
     assert wellness.rating(None, BASE, False) is None
 
 
 def test_flat_baseline():
-    assert wellness.rating(45, [45] * 14, True) == "normal"
-    assert wellness.rating(46, [45] * 14, True) == "off"
+    assert wellness.rating(45, [45] * 21, True) == "normal"
+    assert wellness.rating(46, [45] * 21, True) == "off"
 
 
 def test_hrv_band_is_on_the_log_scale():
-    band = wellness.normal_band([40.0, 90.0] * 7, log_scale=True)
+    band = wellness.normal_band([40.0, 90.0] * 11, log_scale=True)
     assert band == {"mean": 60.0, "low": 40.0, "high": 90.0}  # geometric mean
-    assert wellness.normal_band([0.0] * 14, log_scale=True) is None
+    assert wellness.normal_band([0.0] * 21, log_scale=True) is None
 
 
-def test_view_excludes_last_night_from_its_own_normal():
-    view = wellness.recovery_view(_rows("resting_hr", BASE, last=80), TODAY)
-    m = view["metrics"]["resting_hr"]
-    assert m["value"] == 80 and m["normal"]["mean"] == 52 and m["rating"] == "off"
+def _view(metric, recent, older=BASE):
+    """`recent` are the nights ending TODAY (None = no reading)."""
+    rows = _rows(metric, older, end=OLDER + timedelta(days=1))
+    for back, value in enumerate(reversed(recent)):
+        if value is not None:
+            rows.append({"night": (TODAY - timedelta(days=back)).isoformat(),
+                         "metric": metric, "value": value, "value_text": None})
+    return wellness.recovery_view(rows, TODAY)["metrics"][metric]
+
+
+def test_view_excludes_the_recent_week_from_normal():
+    m = _view("resting_hr", [80] * 7)
+    assert m["normal"]["mean"] == 52 and m["baseline_nights"] == 22
+    assert m["value"] == 80 and m["average"] == 80 and m["rating"] == "off"
     assert m["series"][-1] == {"date": TODAY.isoformat(), "value": 80}
 
 
+def test_baseline_reaches_back_60_nights():
+    rows = _rows("resting_hr", [50] * 80, end=TODAY + timedelta(days=1))
+    m = wellness.recovery_view(rows, TODAY)["metrics"]["resting_hr"]
+    assert m["baseline_nights"] == 53  # nights 8 to 60
+
+
+def test_sustained_hrv_drop_is_flagged_by_the_seven_night_average():
+    values = [65.0, 71.0] * 23 + [61.0] * 14  # 60 nights, the last 14 low
+    old_baseline = values[-29:-1]  # the 28 nights before last night
+    assert wellness.rating(61.0, old_baseline, False, log_scale=True) == "normal"
+    rows = _rows("hrv_rmssd", values, end=TODAY + timedelta(days=1))
+    m = wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]
+    assert m["average"] == 61 and m["average_rating"] == "watch" and m["rating"] == "watch"
+
+
+def test_rating_is_the_worse_of_last_night_and_the_average():
+    assert _view("resting_hr", [52] * 6 + [57])["rating"] == "off"  # last night
+    m = _view("resting_hr", [57] * 6 + [52])
+    assert m["rating"] == m["label"] == "off"  # the week, though last night is fine
+
+
+def test_average_needs_four_of_the_seven_nights():
+    assert _view("resting_hr", [57, 57, 57])["average"] is None
+    assert _view("resting_hr", [57, 57, 57, 57])["average"] == 57
+
+
+@pytest.mark.parametrize("metric,value,label", [
+    ("sleep_duration", 60, "above normal"), ("resting_hr", 40, "below normal"),
+    ("sleep_duration", 54, "normal"), ("resting_hr", 50, "normal"),
+])
+def test_outside_the_band_on_the_better_side_is_said(metric, value, label):
+    m = _view(metric, [52] * 6 + [value])
+    assert m["label"] == label and m["rating"] == "normal"
+
+
 def test_view_never_shows_an_older_night_as_last_night():
-    view = wellness.recovery_view(_rows("sleep_score", BASE), TODAY)
+    view = wellness.recovery_view(_rows("sleep_score", BASE, end=OLDER), TODAY)
     m = view["metrics"]["sleep_score"]
     assert m["value"] is None and m["rating"] is None and m["series"]
     assert view["metrics"]["hrv_rmssd"]["series"] == []
 
 
-@pytest.mark.parametrize("status,expected", [
-    ("BALANCED", "normal"), ("UNBALANCED", "watch"), ("LOW", "off"), ("POOR", "off"),
-    ("NONE", "off"),  # unknown label: our own band applies
-])
-def test_garmin_hrv_status_sets_the_light(status, expected):
-    rows = _rows("hrv_rmssd", BASE, last=30) + [
+def test_the_week_still_rates_when_last_night_is_missing():
+    m = _view("resting_hr", [57] * 6 + [None])
+    assert m["value"] is None and m["rating"] == "off"
+
+
+@pytest.mark.parametrize("status", ["BALANCED", "LOW", "POOR", "NONE"])
+def test_garmin_hrv_status_does_not_set_the_light(status):
+    rows = _rows("hrv_rmssd", BASE, end=OLDER + timedelta(days=1)) + [
+        {"night": TODAY.isoformat(), "metric": "hrv_rmssd", "value": 52, "value_text": None},
         {"night": TODAY.isoformat(), "metric": "hrv_status", "value": None, "value_text": status}]
-    assert wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]["rating"] == expected
+    m = wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]
+    assert m["rating"] == "normal"
+    assert m["status"] == (None if status == "NONE" else status)
 
 
 # ── Storage and sync ────────────────────────────────────────────────────────
@@ -153,12 +205,12 @@ def _sleep_ranges(calls):
     return [(p["startDate"], p["endDate"]) for path, p in calls if "sleep" in path]
 
 
-def test_first_sync_backfills_28_days_then_only_recent(monkeypatch):
+def test_first_sync_backfills_60_nights_then_only_recent(monkeypatch):
     calls = []
     _fake_garmin(monkeypatch, calls)
     wellness.sync(TODAY)
     ranges = _sleep_ranges(calls)
-    assert ranges[0][0] == "2026-11-27" and ranges[-1][1] == "2026-12-25"
+    assert ranges[0][0] == "2026-10-27" and ranges[-1][1] == "2026-12-25"
     assert all((date.fromisoformat(b) - date.fromisoformat(a)).days < 28 for a, b in ranges)
 
     calls.clear()
@@ -167,6 +219,17 @@ def test_first_sync_backfills_28_days_then_only_recent(monkeypatch):
     wellness.sync(TODAY)
     assert _sleep_ranges(calls) == [("2026-12-23", "2026-12-25")]
     assert len(db.get_wellness("2026-01-01", "2026-12-31")) == 5  # one per night per metric
+
+
+def test_an_install_synced_for_28_days_is_backfilled_once(monkeypatch):
+    db.set_config_blob("wellness_sync", json.dumps({"at": 0, "through": "2026-12-24"}))
+    calls = []
+    _fake_garmin(monkeypatch, calls)
+    wellness.sync(TODAY)
+    assert _sleep_ranges(calls)[0][0] == "2026-10-27"
+    calls.clear()
+    wellness.sync(TODAY)
+    assert _sleep_ranges(calls) == [("2026-12-23", "2026-12-25")]
 
 
 def test_missing_permission_is_recorded_and_backfill_retried(monkeypatch):
@@ -179,7 +242,7 @@ def test_missing_permission_is_recorded_and_backfill_retried(monkeypatch):
         "sleep_duration", "sleep_score", "resting_hr"}
     calls.clear()
     wellness.sync(TODAY)
-    assert _sleep_ranges(calls)[0][0] == "2026-11-27"
+    assert _sleep_ranges(calls)[0][0] == "2026-10-27"
 
 
 def test_refused_key_is_not_reported_as_a_missing_permission(monkeypatch):
