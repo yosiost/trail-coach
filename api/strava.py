@@ -320,7 +320,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         acts    = act_map.get(s["date"], [])
         d       = datetime.strptime(s["date"], "%Y-%m-%d").date()
         today   = athlete_today()
-        is_rest = activity_types.is_rest(s["session"])
+        is_rest = activity_types.is_rest_session(s["session"], s["km"], s["duration"])
 
         # Every activity of the day is shown. On a planned day only one of the
         # session's sport completes it (yoga doesn't complete a run); on a rest

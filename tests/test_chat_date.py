@@ -154,7 +154,7 @@ def test_week_bounds_and_this_week_use_athlete_timezone(monkeypatch):
     assert strava_mod.week_bounds()[0] == date(2026, 12, 20)
     monkeypatch.setattr(strava_mod, "read_plan", lambda s, e: [
         {"date": "2026-12-23", "day": "Wed", "week": "1", "phase": "Base",
-         "session": "Easy Run", "km": "10", "vert": "100", "zone": "Z2", "rpe": "3", "notes": ""},
+         "session": "Easy Run", "km": "10", "vert": "100", "duration": "", "zone": "Z2", "rpe": "3", "notes": ""},
     ])
     week = strava_mod.get_this_week(injected_activities=[])
     assert week["rows"][0]["status"] == "today"

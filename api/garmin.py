@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from garminconnect import Garmin
 
+from api.activity_types import is_rest_session
 from api.athlete_time import athlete_today
 
 PLAN_CSV  = Path(__file__).parent.parent / "training_plan.csv"
@@ -100,6 +101,7 @@ def read_plan(start: date, end: date) -> list[dict]:
                 "session": row["Session"],
                 "km":      row.get("Distance_km", ""),
                 "vert":    row.get("Vert_m", ""),
+                "duration": row.get("Duration_min", ""),
                 "zone":    row.get("HR_Zone", ""),
                 "notes":   row.get("Notes", ""),
             })
@@ -171,7 +173,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         acts   = act_map.get(s["date"], [])
         d      = datetime.strptime(s["date"], "%Y-%m-%d").date()
         today  = athlete_today()
-        is_rest = "REST" in s["session"].upper()
+        is_rest = is_rest_session(s["session"], s["km"], s["duration"])
 
         status = "rest"
         best   = None

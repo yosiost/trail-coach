@@ -33,7 +33,8 @@ def day_plan(day: date, week_start: date) -> dict:
     sessions = [
         {"session": r["session"], "km": _num(r["km"]) or None, "vert": _num(r["vert"]) or None,
          "duration_min": _num(r["duration"]) or None, "zone": r["zone"], "notes": r["notes"]}
-        for r in rows if not activity_types.is_rest(r["session"])
+        for r in rows
+        if not activity_types.is_rest_session(r["session"], r["km"], r["duration"])
     ]
     return {"date": day.isoformat(), "has_plan": bool(week), "sessions": sessions}
 
@@ -77,7 +78,7 @@ def _has_planned_time(row: dict) -> bool:
     """Whether the session belongs in planned run time: anything with distance,
     plus runs and hikes without it (an incline hike is often 0 km). Bike and
     cross sessions don't, as "done" doesn't count rides."""
-    if activity_types.is_rest(row["session"]):
+    if activity_types.is_rest_session(row["session"], row["km"], row["duration"]):
         return False
     if (_num(row["km"]) or 0) > 0:
         return True
