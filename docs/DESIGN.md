@@ -10,7 +10,7 @@ Chosen on 2026-12-26 from three mockups of the Today tab (Instrument, Alpine edi
 2. **Light means look here.** A metric that is normal sits on a dark `tile`. One that needs attention (above, watch or off) turns into a light `tile-light`. The eye goes to what's unusual without reading.
 3. **One orange thing.** `accent` fills exactly one card per screen: the next session (or the primary button where there is no session). Nothing else is orange.
 4. **Status is a word plus a colour.** NORMAL, ABOVE, WATCH, OFF, DONE, always as a word in `label` style. Colour alone never carries meaning.
-5. **Chunky and round.** Big radii (`radius-tile`, `radius-card`), no hairline tables, no drop shadows, no gradients. Separation comes from tile colour, not borders. The floating tab bar is the one exception: it has a border and a fade behind it, so it never reads as part of the content.
+5. **Chunky and round.** Big radii (`radius-tile`, `radius-card`), no hairline tables (the Week planned-vs-actual table uses spacing and row tiles, not lines), no drop shadows, no gradients. Separation comes from tile colour, not borders. The floating tab bar is the one exception: it has a border and a fade behind it, so it never reads as part of the content.
 6. **One language per screen.** UI in English; coach-written text follows the Content language setting and renders with `dir="auto"`.
 7. **Graphs stay.** Every trend graph the app has keeps its place, restyled to these tokens: a 2px line, a faint normal band, the last point solid, tap for date and value.
 8. **Thumb-sized.** Every tap target is at least `touch-min`.
@@ -61,6 +61,21 @@ Five items: Today, Chat, Week, Plan, More (Race, Profile, Course, Trails, Progre
 ## Texture
 
 The contour pattern: 6–8 smooth parallel curves, `contour` 1.2px, behind the header only, never under tiles or text blocks. The hero card carries one thin elevation line in `accent-line`, bottom right. That is all the decoration there is.
+
+## Unslop rules
+
+Things that make a UI look AI-generated, and what to do instead. QA blocks a PR that breaks one.
+
+1. **No coloured left borders.** No coloured stripe on a card's edge as an accent or status marker. Status is a word plus a colour (Principle 4) or a light tile (Principle 2).
+2. **Delete extra text.** No explanations, sub-labels or helper sentences the user does not need to act. If a screen reads like a paragraph, cut it.
+3. **Never nest modals.** No modal opened from a modal or sheet.
+4. **Plain copy.** No slogans, cute headings or invented phrasing. A button says exactly what it does ("Save", "Translate plan notes"), nothing more.
+5. **Critique, then delete more.** Before posting screenshots, look at each screen and remove one more element that is not needed. Say in the PR what you removed.
+6. **Badges are for exceptions.** A badge or pill only for something unusual the user must notice (WATCH, OFF, Missed). Never for a normal state or metadata.
+7. **No layout shift.** Reserve space for loading, hover, selected and error states, so nothing jumps when data arrives or a row is tapped.
+8. **Whole row is the target.** A tappable row is tappable across its full width, with a visible cue (chevron or similar) that does not depend on hover.
+9. **Copy real apps, not templates.** When unsure, follow how a well-designed real app handles the pattern (Strava, Garmin Connect, Apple Fitness), not a generic dashboard look.
+10. **One skeleton.** One loading skeleton shaped like the final layout. No chained skeletons, and no empty state flashing while data is still loading.
 
 ## Voice
 
