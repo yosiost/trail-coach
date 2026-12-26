@@ -109,10 +109,10 @@ function sessionCard(heading, plan) {
   return `<div class="td-card"><div class="td-label">${heading} · ${fmtDay(plan.date)}</div>${body}</div>`;
 }
 
-function yesterdayCards(runs, source) {
+function yesterdayCards(runs, source, error) {
   if (runs == null) {
-    const why = source === "none" ? "No activity source connected." : "Couldn't load activities.";
-    return `<div class="td-card"><div class="td-sub">${why}</div></div>`;
+    const why = source === "none" ? "No activity source connected." : (error || "Couldn't load activities.");
+    return `<div class="td-card"><div class="td-sub">${escHtml(why)}</div></div>`;
   }
   if (!runs.length) return `<div class="td-card"><div class="td-sub">No runs recorded.</div></div>`;
   return runs.map(r => `<div class="td-card">
@@ -163,7 +163,7 @@ async function loadToday(force = false) {
   body.innerHTML = `
     <h3>Last night</h3>${wellnessNote(wellness)}${cards}
     <h3>${plan.run_done ? "Next up · today's run is done" : "Sessions"}</h3>${sessions.join("")}
-    <h3>Yesterday's runs</h3>${yesterdayCards(data.yesterday, data.activity_source)}
+    <h3>Yesterday's runs</h3>${yesterdayCards(data.yesterday, data.activity_source, data.activity_error)}
     <h3>This week</h3>
     ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
     ${weekTable(data.week)}`;

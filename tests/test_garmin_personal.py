@@ -2,6 +2,7 @@
 Network is faked by patching urllib.request.urlopen."""
 import base64
 import json
+import urllib.error
 from datetime import date
 from urllib.parse import urlparse, parse_qs
 
@@ -101,7 +102,7 @@ def test_401_reports_key_problem(monkeypatch):
     monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "bad")
     garmin_personal._token_cache.clear()
     def urlopen(req, timeout=None):
-        raise OSError("HTTP Error 401: Unauthorized")
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
     monkeypatch.setattr(garmin_personal.urllib.request, "urlopen", urlopen)
     acts, err = garmin_personal.fetch_activities(date(2026, 1, 1), date(2026, 1, 7))
     assert acts == [] and "Personal API key" in err
@@ -213,7 +214,7 @@ def test_breakdown_404(monkeypatch):
     garmin_personal._token_cache["access_token"] = "t"
     garmin_personal._token_cache["expires_at"] = 9_999_999_999
     def urlopen(req, timeout=None):
-        raise OSError("HTTP Error 404: Not Found")
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
     monkeypatch.setattr(garmin_personal.urllib.request, "urlopen", urlopen)
     assert garmin_personal.fetch_activity_breakdown(7) == {"error": "Garmin has no activity 7"}
 
