@@ -117,112 +117,75 @@ button, input, select, textarea { font-family: inherit; }
 
 #chat-sidebar {
   width: 220px; min-width: 220px;
-  background: var(--contour);
-  border-right: 1px solid var(--border);
+  background: var(--tabbar-bg);
+  border-right: 1px solid var(--tile-line);
   display: flex; flex-direction: column;
   overflow: hidden;
   flex-shrink: 0;
 }
-
-#chat-sidebar-header {
-  padding: 10px;
-  border-bottom: 1px solid var(--border);
-  display: flex; gap: 6px; align-items: center;
-  flex-shrink: 0;
-}
-
+#chat-sidebar-header { padding: var(--space-3); display: flex; gap: var(--space-2); align-items: center; flex-shrink: 0; }
 #btn-new-chat {
-  flex: 1;
-  background: var(--accent); color: var(--on-accent);
-  border: none; border-radius: 7px;
-  padding: 8px 10px; font-size: 12px; font-weight: 600;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+  flex: 1; min-height: var(--touch-min);
+  background: var(--tile); color: var(--ink);
+  border: none; border-radius: var(--radius-pill);
+  font-size: 14px; font-weight: 700; cursor: pointer;
 }
-#btn-new-chat:hover { opacity: 0.85; }
-
 #btn-close-sidebar {
-  display: none;
-  background: none; border: none;
-  color: var(--muted); font-size: 16px;
-  cursor: pointer; padding: 6px 8px;
-  -webkit-tap-highlight-color: transparent;
+  display: none; min-width: var(--touch-min); min-height: var(--touch-min);
+  background: none; border: none; color: var(--ink-soft); font-size: 16px; cursor: pointer;
 }
-
-#session-list {
-  flex: 1; overflow-y: auto;
-  padding: 6px 0;
-  -webkit-overflow-scrolling: touch;
-}
-
+#session-list { flex: 1; overflow-y: auto; padding: 0 var(--space-2); -webkit-overflow-scrolling: touch; }
 .session-item {
-  position: relative;
-  padding: 9px 32px 9px 10px;
-  cursor: pointer;
-  border-radius: 6px;
-  margin: 1px 6px;
-  transition: background 0.12s;
+  position: relative; cursor: pointer;
+  padding: var(--space-2) var(--touch-min) var(--space-2) var(--space-3);
+  border-radius: var(--radius-row); margin-bottom: var(--space-1);
 }
-.session-item:hover { background: var(--contour); }
-.session-item.active { background: var(--contour); border-left: 2px solid var(--accent); padding-left: 8px; }
-
-.session-title {
-  font-size: 12px; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  line-height: 1.4;
-}
-.session-meta {
-  font-size: 10px; color: var(--muted); margin-top: 2px;
-}
-
+.session-item:hover, .session-item.active { background: var(--tile); }
+.session-title { font-size: 14px; line-height: 20px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.session-meta { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
 .session-delete {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-  background: none; border: none;
-  color: var(--muted); font-size: 13px;
-  cursor: pointer; padding: 4px 5px; line-height: 1;
-  opacity: 0; border-radius: 4px;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.12s;
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  width: var(--touch-min); height: var(--touch-min);
+  background: none; border: none; color: var(--ink-soft); font-size: 13px; cursor: pointer; opacity: 0;
 }
-.session-item:hover .session-delete { opacity: 1; }
-.session-delete:hover { background: var(--contour); color: var(--missed); }
+.session-item:hover .session-delete, .session-delete:focus { opacity: 1; }
+@media (hover: none) { .session-delete { opacity: 1; } }
+.session-delete:hover { color: var(--status-off); }
 
-#chat-sidebar-overlay {
-  display: none;
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.55);
-  z-index: 199;
-}
+#chat-sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 199; }
+#chat-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 
-#chat-main {
-  flex: 1; display: flex; flex-direction: column;
-  overflow: hidden; min-width: 0;
-}
-
-#btn-history {
-  display: none;
-  background: var(--surface); border: 1px solid var(--border);
-  color: var(--muted); border-radius: 8px;
-  padding: 9px 11px; font-size: 16px;
-  cursor: pointer; min-width: 44px; min-height: 44px;
+.chat-round {
+  width: var(--touch-min); height: var(--touch-min); flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--tile); color: var(--ink); border: none; border-radius: 50%;
+  font-size: 18px; font-weight: 700; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+#btn-history { display: none; }
+.chat-round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2px; stroke-linecap: round; }
 
-/* ── Persona toggle ── */
-#persona-toggle { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-.persona-btn, .ins-btn {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  min-height: 32px;
+/* ── Persona switcher ── */
+#persona-toggle {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  width: 100%; max-width: 960px; margin: 0 auto; padding: var(--space-3) var(--space-4); flex-shrink: 0;
+}
+#persona-segment {
+  flex: 1; display: flex; max-width: 420px; padding: 3px;
+  background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: var(--radius-pill);
+}
+.persona-btn {
+  flex: 1; min-width: 0; min-height: var(--touch-min);
+  background: none; border: none; border-radius: var(--radius-pill);
+  color: var(--ink-soft); font-size: 13px; font-weight: 700; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.persona-btn:hover, .persona-btn.active, .ins-btn:hover { border-color: var(--accent); color: var(--ink); }
+.persona-btn.active { background: var(--ink); color: var(--ink-dark); }
 #btn-inspect { margin-left: auto; }
+.ins-btn {
+  background: var(--tile); border: none; color: var(--ink); border-radius: var(--radius-pill);
+  padding: 0 var(--space-4); min-height: var(--touch-min); font-size: 12px; font-weight: 700; cursor: pointer;
+}
 
 /* ── Chat inspector (what the coach saw) ── */
 #inspect-overlay {
@@ -250,107 +213,95 @@ button, input, select, textarea { font-family: inherit; }
 
 /* ── Chat messages ── */
 #chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  -webkit-overflow-scrolling: touch;
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: var(--space-2) max(var(--space-4), calc((100% - 960px) / 2 + var(--space-4))) var(--space-6);
+  display: flex; flex-direction: column; gap: var(--space-3);
 }
+.msg { max-width: 80%; flex-shrink: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-row); font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--tile-light); color: var(--ink-dark); }
+.msg.assistant { align-self: flex-start; background: var(--tile); color: var(--ink); }
+.msg.user .msg-text { white-space: pre-wrap; unicode-bidi: plaintext; }
+.msg.system { align-self: center; color: var(--ink-soft); font-size: 12px; text-align: center; }
+.msg.thinking { align-self: flex-start; color: var(--ink-soft); padding-top: 0; padding-bottom: 0; }
 
-.msg { max-width: 80%; padding: 9px 13px; border-radius: 14px; line-height: 1.55; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; unicode-bidi: plaintext; }
-.msg.user { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
-.msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-.msg.system { align-self: center; color: var(--muted); font-size: 12px; background: none; }
-.msg.thinking { align-self: flex-start; color: var(--muted); font-style: italic; font-size: 12px; background: none; }
+/* Markdown in replies */
+.msg-text > * + * { margin-top: var(--space-2); }
+.msg-text p { white-space: pre-wrap; }
+.msg-text h4 { font-size: 14px; font-weight: 900; }
+.msg-text strong { font-weight: 900; }
+.msg-text ul, .msg-text ol { padding-inline-start: 20px; }
+.msg-text code, .msg-text pre { font-family: ui-monospace, monospace; font-size: 12px; background: var(--tabbar-bg); border-radius: var(--space-1); }
+.msg-text code { padding: 1px var(--space-1); }
+.msg-text pre { padding: var(--space-2); overflow-x: auto; direction: ltr; }
+.msg.assistant { min-width: 0; }
+.md-table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.md-table table { width: auto; min-width: 100%; font-size: 12px; }
+.md-table th, .md-table td {
+  position: static; background: none; text-align: start; padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  border-bottom: 1px solid var(--tile-line); white-space: nowrap; overflow-wrap: normal; unicode-bidi: plaintext;
+}
+.md-table th { color: var(--ink-soft); }
+.md-table tbody tr:hover { background: none; }
 
-/* Copy button on user/assistant bubbles */
-.msg.user, .msg.assistant { position: relative; margin-bottom: 6px; }
+/* Copy button on user/assistant bubbles; the ::after widens its tap area to 44px */
+.msg.user, .msg.assistant { position: relative; margin-bottom: var(--space-2); }
 .msg .msg-copy {
-  position: absolute; bottom: -10px; width: 24px; height: 22px; padding: 0;
-  font-size: 12px; line-height: 20px; cursor: pointer; border-radius: 6px;
-  background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+  position: absolute; bottom: -12px; width: 24px; height: 24px; padding: 0;
+  font-size: 12px; cursor: pointer; border-radius: 50%;
+  background: var(--tabbar-bg); color: var(--ink-soft); border: 1px solid var(--tile-line);
   opacity: 0; transition: opacity .15s;
 }
-.msg.user .msg-copy { left: -12px; }
-.msg.assistant .msg-copy { right: -12px; }
+.msg .msg-copy::after { content: ""; position: absolute; inset: -10px; }
+.msg.user .msg-copy { left: -6px; }
+.msg.assistant .msg-copy { right: -6px; }
 .msg:hover .msg-copy, .msg .msg-copy:focus { opacity: 1; }
-@media (hover: none) { .msg .msg-copy { opacity: .8; } }  /* touch: always visible */
+@media (hover: none) { .msg .msg-copy { opacity: 1; } }  /* touch: always visible */
 
-/* Live progress steps while the coach works */
-.msg.progress { font-style: normal; max-width: 88%; padding: 4px 2px; }
-.progress-head { font-style: italic; }
-.progress-steps { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-.progress-step { padding-left: 18px; position: relative; font-size: 12px; }
+/* Tool activity while the coach works: small label lines, not a card */
+.msg.progress { max-width: 88%; }
+.progress-head, .progress-step { font-size: 11px; line-height: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.progress-steps { margin-top: var(--space-1); display: flex; flex-direction: column; gap: 2px; }
+.progress-step { padding-left: 18px; position: relative; }
 .progress-step::before { position: absolute; left: 0; }
 .progress-step.done::before { content: "✓"; color: var(--done); }
 .progress-step.active::before { content: "●"; color: var(--ink); animation: step-pulse 1s ease-in-out infinite; }
 @keyframes step-pulse { 50% { opacity: .3; } }
-.msg.progress.finished .progress-head { cursor: pointer; }
-.msg.progress.finished .progress-head::after { content: " ▸"; }
-.msg.progress.finished.expanded .progress-head::after { content: " ▾"; }
+.msg.progress.finished .progress-head { cursor: pointer; min-height: var(--touch-min); display: flex; align-items: center; gap: var(--space-1); }
+.msg.progress.finished .progress-head::after { content: "▸"; }
+.msg.progress.finished.expanded .progress-head::after { content: "▾"; }
 .msg.progress.finished:not(.expanded) .progress-steps { display: none; }
 
 /* Failed turn: message + Retry / Edit */
-.msg.turn-error { color: var(--missed); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: center; }
+.msg.turn-error { color: var(--status-off); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: center; }
 .msg.turn-error button {
-  background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+  min-height: var(--touch-min); padding: 0 var(--space-5);
+  background: var(--tile); color: var(--ink); border: none; border-radius: var(--radius-pill);
+  font-size: 13px; font-weight: 700; cursor: pointer;
 }
-.msg.turn-error button:hover { border-color: var(--accent); color: var(--ink); }
 
+/* ── Composer ── */
 #chat-input-area {
-  padding: 10px 12px;
-  padding-bottom: calc(10px + var(--safe-bot));
-  border-top: 1px solid var(--border);
-  display: flex; gap: 8px; align-items: flex-end;
-  flex-shrink: 0;
+  display: flex; gap: var(--space-2); align-items: flex-end; flex-shrink: 0;
+  width: 100%; max-width: 960px; margin: 0 auto;
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + var(--safe-bot));
 }
-
 #chat-input {
-  flex: 1;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 12px;
-  color: var(--text);
+  flex: 1; min-width: 0; min-height: var(--touch-min); max-height: 120px;
+  background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: 22px;
+  padding: 9px var(--space-5); color: var(--ink);
   font-size: 16px; /* 16px prevents iOS zoom */
-  resize: none;
-  line-height: 1.5;
-  max-height: 120px;
-  outline: none;
-  transition: border-color 0.15s;
-  -webkit-appearance: none;
+  line-height: 24px; resize: none; -webkit-appearance: none;
 }
-#chat-input:focus { border-color: var(--accent); }
-
-#chat-send {
-  background: var(--accent);
-  color: var(--on-accent);
-  border: none;
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-size: 13px;
-  cursor: pointer;
-  font-weight: 600;
-  -webkit-tap-highlight-color: transparent;
-  min-width: 44px; min-height: 44px;
-}
-#chat-send:hover { opacity: 0.85; }
+#chat-input:focus { border-color: var(--ink-soft); }
+#chat-send { background: var(--accent); color: var(--on-accent); }
 #chat-send:disabled { opacity: 0.4; }
 
 /* ── Voice dictation ── */
-#voice-group { display: flex; flex-direction: column; gap: 4px; }
+#voice-group { display: flex; gap: var(--space-2); }
 #voice-group[hidden] { display: none; }
-#voice-mic, #voice-lang {
-  background: var(--surface); border: 1px solid var(--border); color: var(--text);
-  border-radius: 8px; cursor: pointer;
-}
-#voice-mic { font-size: 18px; padding: 6px 10px; }
-#voice-lang { font-size: 10px; padding: 2px 6px; color: var(--muted); }
-#voice-mic.listening { border-color: var(--missed); background: rgba(239,68,68,0.15); animation: mic-pulse 1.2s ease-in-out infinite; }
-@keyframes mic-pulse { 50% { box-shadow: 0 0 0 4px rgba(239,68,68,0.25); } }
+#voice-lang { font-size: 11px; color: var(--ink-soft); }
+#voice-mic.listening { background: var(--tile-light); color: var(--status-off-on-light); animation: mic-pulse 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { opacity: .6; } }
 
 /* ── Tables ── */
 .table-wrap { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
@@ -848,12 +799,15 @@ tbody td { padding: 8px 10px; vertical-align: top; }
   #btn-close-sidebar { display: block; }
   #btn-history { display: flex; align-items: center; justify-content: center; }
 
-  #chat-messages { padding: 12px; }
-  .msg { max-width: 88%; font-size: 13px; }
-
+  /* The composer sits above the tab bar and brings its own fade, so messages
+     dissolve under it and the bar (the app-wide fade would dim the composer). */
+  #app:has(#panel-chat.active)::after { display: none; }
+  #chat-messages { padding-bottom: var(--space-7); }
+  .msg { max-width: 88%; }
   #chat-input-area {
-    padding: 8px 10px;
-    margin-bottom: var(--bar-clear);
+    position: relative; margin-top: calc(-1 * var(--space-6));
+    padding-top: var(--space-6); padding-bottom: var(--bar-clear);
+    background: linear-gradient(to bottom, transparent, var(--ground) var(--space-6));
   }
 
   thead th { font-size: 10px; padding: 7px 8px; }
