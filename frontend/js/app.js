@@ -1,12 +1,18 @@
 /* Trail Coach — frontend logic */
 
 // ── Panel switching ──────────────────────────────────────────────
+let chatShown = false;  // Today is the default, so chat first renders hidden
 function switchPanel(target) {
   document.querySelectorAll(".nav-item, .tab-item").forEach(n => {
     n.classList.toggle("active", n.dataset.panel === target);
   });
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.getElementById(`panel-${target}`).classList.add("active");
+  if (target === "today") loadToday();
+  if (target === "chat" && !chatShown) {
+    chatShown = true;
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
   if (target === "week" && !weekLoaded) populateWeekSelect().then(() => loadWeek());
   if (target === "plan" && !planLoaded) loadPlan();
   if (target === "progress") loadProgress();
@@ -1363,6 +1369,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     appendMsg("system", "Trail Coach ready — ask your coach anything.");
   }
 
+  loadToday();
   loadGoal().then(syncRaceTargetTime);
   if (typeof loadRaces === "function") loadRaces();
 

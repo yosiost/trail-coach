@@ -825,6 +825,38 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 }
 .goal-form button:hover { opacity: 0.85; }
 
+/* ── Today panel ── */
+#panel-today { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#btn-refresh-today {
+  margin-left: auto; background: var(--surface); border: 1px solid var(--border);
+  color: var(--muted); border-radius: 6px; padding: 5px 10px; min-height: 32px; cursor: pointer;
+}
+#btn-refresh-today:hover { border-color: var(--accent); color: var(--accent); }
+#today-body { padding: 12px 16px 24px; max-width: 760px; width: 100%; flex-shrink: 0; }
+#today-body h3 { margin: 16px 0 8px; font-size: 13px; color: var(--accent); }
+#today-body h3:first-child { margin-top: 0; }
+.td-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.td-card {
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; min-width: 0;
+}
+.td-card + .td-card { margin-top: 8px; }
+.td-grid .td-card + .td-card { margin-top: 0; }
+.td-card.rating-normal { border-left-color: var(--done); }
+.td-card.rating-watch  { border-left-color: var(--z3); }
+.td-card.rating-off    { border-left-color: var(--missed); }
+.td-label, .td-sub { font-size: 11px; color: var(--muted); }
+.td-value { font-size: 20px; font-weight: 700; }
+.td-light { float: right; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.rating-normal .td-light { color: var(--done); }
+.rating-watch .td-light  { color: var(--z3); }
+.rating-off .td-light    { color: var(--missed); }
+.td-chart { position: relative; height: 70px; margin-top: 6px; }
+.td-title { font-size: 15px; font-weight: 600; }
+.td-note { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+.td-week th, .td-week td { text-align: right; position: static; }
+.td-week th:first-child, .td-week td:first-child { text-align: left; }
+
 /* ── Scrollbar ── */
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -875,6 +907,7 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 }
 
 @media (max-width: 400px) {
+  #today-body { padding: 10px 10px 20px; }
   .tab-label { font-size: 9px; }
   .tab-icon { font-size: 18px; }
 }

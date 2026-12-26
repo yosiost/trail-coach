@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -125,6 +126,46 @@ def fetch_activities(start: date, end: date) -> tuple[list[dict], str | None]:
         if "429" in err:
             return [], "Garmin rate limited — try again in a moment"
         return [], err
+
+
+# ── Wellness (sleep, HRV, resting HR) ───────────────────────────────────────
+# Three range endpoints; dates inclusive. Query names follow Garmin's reference
+# client (get_daily_sleep_summaries, get_daily_hrv_summaries, get_daily_summaries).
+
+def fetch_wellness(start: date, end: date) -> dict:
+    """{"sleep", "hrv", "daily": raw response or None,
+        "missing": labels of the data the key may not read (HTTP 403),
+        "error": str | None}. One endpoint failing does not lose the others."""
+    out: dict = {"sleep": None, "hrv": None, "daily": None, "missing": [], "error": None}
+    dates = {"startDate": start.isoformat(), "endDate": end.isoformat()}
+    requests = (
+        ("sleep", "sleep", "/sleep-service/sleep/dailySleepSummariesByDate", dates),
+        ("hrv", "HRV", f"/hrv-service/hrv/daily/{start.isoformat()}/{end.isoformat()}", {}),
+        ("daily", "resting HR", "/usersummary-service/v2/dailysummaries", dates),
+    )
+    try:
+        _get_access_token()  # a refused key is not a missing permission
+    except Exception as e:
+        logging.error("garmin_personal wellness token error: %s", e)
+        out["error"] = "Garmin did not accept the Personal API key — check it hasn't expired"
+        return out
+    for key, label, path, params in requests:
+        try:
+            out[key] = _get_json(path, params)
+        except Exception as e:
+            logging.error("garmin_personal wellness %s error: %s", key, e)
+            code = e.code if isinstance(e, urllib.error.HTTPError) else None
+            if code == 403:
+                out["missing"].append(label)
+                continue
+            if code == 401:
+                _token_cache.clear()
+                out["error"] = "Garmin rejected the Personal API key — check it hasn't expired"
+            elif code == 429:
+                out["error"] = "Garmin rate limited — try again in a moment"
+            else:
+                out["error"] = f"Could not load {label} from Garmin"
+    return out
 
 
 # ── Per-activity breakdown (stands in for laps) ─────────────────────────────

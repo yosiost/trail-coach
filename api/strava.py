@@ -268,6 +268,10 @@ def read_plan(start: date, end: date) -> list[dict]:
         if row["Date"] in overrides:
             for field, value in overrides[row["Date"]].items():
                 row[field] = value
+            # Duration can't be overridden, so the plan's figure belongs to the
+            # session that was replaced: unknown, not stale.
+            if {"Session", "Distance_km"} & overrides[row["Date"]].keys():
+                row["Duration_min"] = ""
         rows.append({
             "date":     row["Date"],
             "week":     row["Week"],
@@ -312,7 +316,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         acts    = act_map.get(s["date"], [])
         d       = datetime.strptime(s["date"], "%Y-%m-%d").date()
         today   = athlete_today()
-        is_rest = "REST" in s["session"].upper()
+        is_rest = activity_types.is_rest(s["session"])
 
         # Every activity of the day is shown. On a planned day only one of the
         # session's sport completes it (yoga doesn't complete a run); on a rest

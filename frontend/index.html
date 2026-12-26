@@ -22,7 +22,8 @@
         <select id="race-select" title="Switch race"></select>
       </div>
       <ul>
-        <li class="nav-item active" data-panel="chat">💬 Chat</li>
+        <li class="nav-item active" data-panel="today">☀️ Today</li>
+        <li class="nav-item" data-panel="chat">💬 Chat</li>
         <li class="nav-item" data-panel="week">📅 This Week</li>
         <li class="nav-item" data-panel="plan">📋 Full Plan</li>
         <li class="nav-item" data-panel="race">🏁 Race Plan</li>
@@ -37,8 +38,17 @@
     <!-- Main content -->
     <main id="content">
 
+      <!-- Today panel (default) -->
+      <div id="panel-today" class="panel active">
+        <div class="panel-header">
+          <h2 id="today-title">Today</h2>
+          <button id="btn-refresh-today" title="Refresh">↻</button>
+        </div>
+        <div id="today-body"></div>
+      </div>
+
       <!-- Chat panel -->
-      <div id="panel-chat" class="panel active">
+      <div id="panel-chat" class="panel">
         <div id="chat-sidebar">
           <div id="chat-sidebar-header">
             <button id="btn-new-chat">＋ New Chat</button>
@@ -286,7 +296,8 @@
 
   <!-- Bottom nav (mobile only) -->
   <nav id="bottom-nav">
-    <div class="tab-item active" data-panel="chat"><span class="tab-icon">💬</span><span class="tab-label">Chat</span></div>
+    <div class="tab-item active" data-panel="today"><span class="tab-icon">☀️</span><span class="tab-label">Today</span></div>
+    <div class="tab-item" data-panel="chat"><span class="tab-icon">💬</span><span class="tab-label">Chat</span></div>
     <div class="tab-item" data-panel="week"><span class="tab-icon">📅</span><span class="tab-label">Week</span></div>
     <div class="tab-item" data-panel="plan"><span class="tab-icon">📋</span><span class="tab-label">Plan</span></div>
     <div class="tab-item" data-panel="race"><span class="tab-icon">🏁</span><span class="tab-label">Race</span></div>
@@ -302,6 +313,7 @@
   <script src="/js/persona-editor.js"></script>
   <script src="/js/onboarding.js"></script>
   <script src="/js/app.js"></script>
+  <script src="/js/today.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/races.js"></script>
 </body>

@@ -233,6 +233,13 @@ def init_db() -> None:
                     key TEXT PRIMARY KEY, value TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )""")
+                cur.execute("""
+                CREATE TABLE IF NOT EXISTS wellness_nights (
+                    night TEXT NOT NULL, metric TEXT NOT NULL,
+                    value DOUBLE PRECISION, value_text TEXT,
+                    source TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    PRIMARY KEY (night, metric)
+                )""")
         else:
             conn.executescript("""
             CREATE TABLE IF NOT EXISTS plan_overrides (
@@ -291,6 +298,12 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS config_blobs (
                 key TEXT PRIMARY KEY, value TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS wellness_nights (
+                night TEXT NOT NULL, metric TEXT NOT NULL,
+                value REAL, value_text TEXT,
+                source TEXT NOT NULL, updated_at TEXT NOT NULL,
+                PRIMARY KEY (night, metric)
             );
             """)
             try:
@@ -642,6 +655,37 @@ def set_plan_overrides(updates: list[dict], race_id: int | None = None) -> str:
             _run(conn, sql, (rid, u["date"], u["field"], u["value"], now))
     applied = [f"{u['date']}: {u['field']}={u['value']}" for u in updates]
     return "Updated:\n" + "\n".join(applied)
+
+
+# ── Wellness (one row per night per metric) ──────────────────────────────────
+
+def upsert_wellness(rows: list[dict], source: str) -> None:
+    if not rows:
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    sql = (
+        f"INSERT INTO wellness_nights (night, metric, value, value_text, source, updated_at) "
+        f"VALUES ({P},{P},{P},{P},{P},{P}) "
+        f"ON CONFLICT (night, metric) DO UPDATE SET value = EXCLUDED.value, "
+        f"value_text = EXCLUDED.value_text, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at "
+        # Made-up nights never replace real ones (key removed, demo mode on).
+        f"WHERE NOT (wellness_nights.source = 'garmin' AND EXCLUDED.source = 'demo')"
+    )
+    with _conn() as conn:
+        for r in rows:
+            _run(conn, sql, (r["night"], r["metric"], r["value"], r["value_text"], source, now))
+
+
+def get_wellness(since: str, until: str) -> list[dict]:
+    sql = (f"SELECT night, metric, value, value_text, source FROM wellness_nights "
+           f"WHERE night >= {P} AND night <= {P} ORDER BY night")
+    with _conn() as conn:
+        return _fetchall(conn, sql, (since, until))
+
+
+def delete_demo_wellness() -> None:
+    with _conn() as conn:
+        _run(conn, f"DELETE FROM wellness_nights WHERE source = {P}", ("demo",))
 
 
 # ── Chat sessions ─────────────────────────────────────────────────────────────
