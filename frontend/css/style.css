@@ -261,6 +261,17 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .page-header h1 { font-size: 26px; line-height: 28px; font-weight: 900; margin-right: auto; }
 .card { background: var(--tile); border-radius: var(--radius-tile); padding: var(--space-4) var(--space-5); margin-bottom: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .card:empty { display: none; }
+/* One skeleton per page: while it loads, only the header and the skeleton show. */
+.page.is-loading > :not(.page-header):not(.skel) { display: none; }
+.page:not(.is-loading) > .skel { display: none; }
+.sk { display: block; height: 14px; margin: 3px 0; border-radius: var(--space-1); background: var(--tile-line); animation: step-pulse 1.4s ease-in-out infinite; }
+.sk-short { width: 55%; }
+.sk-row { height: 28px; margin: var(--space-2) 0; }
+.sk-segments { height: 52px; margin: 0 0 var(--space-3); border-radius: var(--radius-pill); }
+.sk-chart { height: 220px; margin: 0; }
+.sk-chart-course { height: 280px; }
+.sk-image { height: 220px; margin-bottom: var(--space-3); border-radius: var(--radius-row); }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 .card h2 { font-size: 14px; line-height: 20px; font-weight: 900; margin-bottom: var(--space-2); }
 .section-label { display: block; margin: var(--space-4) var(--space-2) var(--space-2); color: var(--ink-soft); }
 .card .section-label { margin-left: 0; }

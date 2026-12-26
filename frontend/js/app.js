@@ -25,6 +25,11 @@ function switchPanel(target) {
   if (target === "settings" && !settingsLoaded) renderSettings();
 }
 
+// A More page shows its skeleton (index.html) until its data is in.
+function setLoading(panel, on) {
+  document.querySelector(`#panel-${panel} .page`)?.classList.toggle("is-loading", on);
+}
+
 // ── Race switching: reset every race-scoped view and reload ───────
 // Called after the active race changes (races.js). All race-scoped panels are
 // driven by lazy-load guards + cached data; clearing them makes each refetch.
@@ -33,6 +38,7 @@ async function reloadForActiveRace() {
   settingsLoaded = false;
   COURSE_DATA = null; COURSE_STORY = []; RACE_ELEVATION = [];
   planRows = []; lastWeekData = null;
+  ["race", "profile", "course", "trails", "progress"].forEach(p => setLoading(p, true));
 
   // Chat threads are per-race — reload the list and open the newest (or a blank).
   await loadSessionsList();
@@ -49,6 +55,7 @@ async function reloadForActiveRace() {
 let profileLoaded = false;
 async function renderProfile() {
   try { await loadCourseData(); } catch (e) { /* no course */ }
+  setLoading("profile", false);
   const meta = document.getElementById("profile-meta");
   const wrap = document.getElementById("profile-img-wrap");
   if (!COURSE_DATA) { if (meta) meta.textContent = "No course configured yet — add one during onboarding."; profileLoaded = true; return; }
@@ -68,6 +75,7 @@ async function renderLocations() {
   if (!host) { trailsLoaded = true; return; }
   let refs = [];
   try { const r = await fetch("/api/references?category=trails"); if (r.ok) refs = await r.json(); } catch (e) { /* none */ }
+  setLoading("trails", false);
   const items = (Array.isArray(refs) ? refs : []).filter(r => r.name !== "course_profile");
   host.innerHTML = items.length
     ? items.map(r => `<div class="card loc-card"><h2>${r.name.replace(/_/g, " ")}</h2><p>${r.content}</p></div>`).join("")
@@ -1413,6 +1421,7 @@ function renderPredictionHistory(predictions) {
 
 async function loadProgress() {
   const [goal, predictions] = await Promise.all([loadGoal(), loadPredictions()]);
+  setLoading("progress", false);
   renderGoalSummary(goal);
   renderPredictionChart(goal, predictions);
   renderPredictionHistory(predictions);
@@ -1679,16 +1688,16 @@ function buildRacePlanFromCourse(course) {
 }
 
 async function renderRace() {
-  try {
-    await loadCourseData();
-  } catch (e) { /* narrative optional — render the plan without it */ }
+  // Everything the page shows arrives before the skeleton goes, so nothing grows later.
+  const [, goal] = await Promise.allSettled([loadCourseData(), loadGoal(), renderRaceFuel()]);
+  syncRaceTargetTime(goal.value);
   // Derive checkpoints + story-anchor km from the loaded course (data-driven).
   RACE_PLAN.length = 0;
   buildRacePlanFromCourse(COURSE_DATA).forEach((cp) => RACE_PLAN.push(cp));
   STORY_END_KM.length = 0;
   COURSE_STORY.forEach((ch) => STORY_END_KM.push(ch.to_km));
   renderRacePlan();
-  renderRaceFuel();
+  setLoading("race", false);
   raceLoaded = true;
 }
 
@@ -1815,8 +1824,10 @@ async function renderCourse() {
   } catch (e) {
     const el = document.getElementById("course-story");
     if (el) el.innerHTML = `<p class="card help">Couldn't load course data. Reload to retry.</p>`;
+    setLoading("course", false);
     return;
   }
+  setLoading("course", false);  // before the chart, which needs a visible box to size itself
   renderCourseChart();
   const el = document.getElementById("course-story");
   el.innerHTML = COURSE_STORY.map((ch, i) => `
