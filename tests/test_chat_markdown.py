@@ -43,3 +43,8 @@ def test_inline_bold_and_code_only():
 
 def test_renderer_never_uses_inner_html():
     assert "innerHTML" not in MARKDOWN_JS.read_text()
+
+
+def test_divider_lines():
+    blocks = _call("parseMarkdown", "a\n---\n* * *\n- item")
+    assert [b["type"] for b in blocks] == ["para", "rule", "rule", "list"]

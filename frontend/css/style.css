@@ -229,6 +229,7 @@ button, input, select, textarea { font-family: inherit; }
 .msg-text p { white-space: pre-wrap; }
 .msg-text h4 { font-size: 14px; font-weight: 900; }
 .msg-text strong { font-weight: 900; }
+.msg-text hr { border: 0; border-top: 1px solid var(--tile-line); }
 .msg-text ul, .msg-text ol { padding-inline-start: 20px; }
 .msg-text code, .msg-text pre { font-family: ui-monospace, monospace; font-size: 12px; background: var(--tabbar-bg); border-radius: var(--space-1); }
 .msg-text code { padding: 1px var(--space-1); }
@@ -292,7 +293,7 @@ button, input, select, textarea { font-family: inherit; }
   font-size: 16px; /* 16px prevents iOS zoom */
   line-height: 24px; resize: none; -webkit-appearance: none;
 }
-#chat-input:focus { border-color: var(--ink-soft); }
+#chat-input:focus { outline: none; border-color: var(--ink-soft); }  /* Send is the only orange */
 #chat-send { background: var(--accent); color: var(--on-accent); }
 #chat-send:disabled { opacity: 0.4; }
 
@@ -819,6 +820,7 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 }
 
 @media (max-width: 360px) {
+  #chat-input { padding-left: var(--space-3); padding-right: var(--space-3); }
   .td-header h1 { font-size: 44px; line-height: 44px; }
   .td-value { font-size: 32px; line-height: 36px; }
 }

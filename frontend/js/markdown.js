@@ -1,5 +1,5 @@
 /* Markdown for coach replies: headings, lists, tables, bold, inline code, code
- * blocks. Nodes are built with textContent only, so a reply can't inject HTML. */
+ * blocks, dividers. Nodes are built with textContent only, so a reply can't inject HTML. */
 
 function mdCells(line) {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
@@ -26,6 +26,9 @@ function parseMarkdown(text) {
       for (i += 2; i < lines.length && lines[i].includes("|"); i++) table.rows.push(mdCells(lines[i]));
       i--;
       blocks.push(table);
+      para = null;
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {  // before lists: "- - -"
+      blocks.push({ type: "rule" });
       para = null;
     } else if ((m = line.match(/^#{1,6}\s+(.*)$/))) {
       blocks.push({ type: "heading", text: m[1] });
@@ -67,10 +70,15 @@ function renderMarkdown(host, text) {
     else el(kind, node).textContent = piece;
   });
   const auto = node => { node.dir = "auto"; return node; };
+  // Streaming rebuilds the reply on every token: keep sideways scroll positions.
+  const scrollers = () => [...host.querySelectorAll(".md-table, pre")];
+  const scrolled = scrollers().map(node => node.scrollLeft);
   host.textContent = "";
   parseMarkdown(text).forEach(block => {
     if (block.type === "code") {
       el("pre", host).textContent = block.text;
+    } else if (block.type === "rule") {
+      el("hr", host);
     } else if (block.type === "heading") {
       inline(auto(el("h4", host)), block.text);
     } else if (block.type === "para") {
@@ -92,9 +100,10 @@ function renderMarkdown(host, text) {
         }
       });
     } else {
-      const wrap = el("div", host);
+      // Direction sits on the scroll box, so a Hebrew table opens at its first column.
+      const wrap = auto(el("div", host));
       wrap.className = "md-table";
-      const table = auto(el("table", wrap));
+      const table = el("table", wrap);
       const row = (parent, cells, tag) => {
         const tr = el("tr", parent);
         cells.forEach(c => inline(el(tag, tr), c));
@@ -104,4 +113,5 @@ function renderMarkdown(host, text) {
       block.rows.forEach(cells => row(body, cells, "td"));
     }
   });
+  scrollers().forEach((node, i) => { node.scrollLeft = scrolled[i] || 0; });
 }

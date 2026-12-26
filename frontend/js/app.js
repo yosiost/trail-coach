@@ -95,7 +95,7 @@ const personaBtns     = document.querySelectorAll(".persona-btn");
 const STORAGE_KEY = "trail-chat-sessions";
 
 const PERSONA_LABELS     = { coach: "Coach", dietitian: "Dietitian", analyst: "Analyst" };
-const PERSONA_PLACEHOLDER = { coach: "Ask your coach…", dietitian: "Ask your dietitian…", analyst: "Ask your analyst…" };
+const PERSONA_PLACEHOLDER = { coach: "Ask coach…", dietitian: "Ask dietitian…", analyst: "Ask analyst…" };
 
 // In-memory session list (metadata only; no messages). Loaded from server.
 let _sessions = [];
