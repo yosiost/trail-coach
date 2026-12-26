@@ -155,8 +155,8 @@ function renderOnboarding() {
   function bodyMethod() {
     return `<h2>Coaching style</h2>
       <p class="ob-hint">Set your coach and dietitian. Keep the generic default, describe what you want and let the AI draft it, or write your own.</p>
-      <h3 class="ob-persona-h">🏃 Coach</h3><div id="ob-coach-ed"></div>
-      <h3 class="ob-persona-h">🥗 Dietitian</h3><div id="ob-diet-ed"></div>`;
+      <h3 class="td-label section-label">Coach</h3><div id="ob-coach-ed"></div>
+      <h3 class="td-label section-label">Dietitian</h3><div id="ob-diet-ed"></div>`;
   }
   async function submitMethod() {
     const coach = coachEd.getConfig();      // throws (caught by onNext) if invalid
@@ -180,14 +180,14 @@ function renderOnboarding() {
     const dots = STEPS.map((_, i) => `<span class="${i <= step ? "done" : ""}"></span>`).join("");
     const isLast = step === STEPS.length - 1;
     root.innerHTML = `<div class="ob-card">
-        <h1><span class="logo">⛰️ Trail Coach</span></h1>
+        <p class="td-label">Trail Coach</p>
         <p class="ob-sub">Set up your coach — step ${step + 1} of ${STEPS.length}: ${STEPS[step]}</p>
         <div class="ob-steps">${dots}</div>
         <div class="ob-body">${BODIES[step]()}</div>
         <div class="ob-err" id="ob-err"></div>
         <div class="ob-actions">
-          <button class="ob-back" id="ob-back"${step === 0 ? ' style="visibility:hidden"' : ""}>Back</button>
-          <button class="ob-next" id="ob-next">${isLast ? "Finish" : "Next"}</button>
+          <button class="ob-back btn-sec" id="ob-back"${step === 0 ? ' style="visibility:hidden"' : ""}>Back</button>
+          <button class="ob-next btn-primary" id="ob-next">${isLast ? "Finish" : "Next"}</button>
         </div>
       </div>`;
     root.querySelectorAll(".ob-choice input").forEach(inp => {

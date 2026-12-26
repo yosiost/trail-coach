@@ -53,10 +53,10 @@ async function renderProfile() {
   const wrap = document.getElementById("profile-img-wrap");
   if (!COURSE_DATA) { if (meta) meta.textContent = "No course configured yet — add one during onboarding."; profileLoaded = true; return; }
   const c = COURSE_DATA;
-  if (meta) meta.innerHTML = `<strong>${c.distance_km}km · ${c.vert_m}m↑</strong>${c.high_point ? ` · High point: ${c.high_point}` : ""}${c.route ? `<br><span style="color:var(--muted)">${c.route}</span>` : ""}`;
+  if (meta) meta.innerHTML = `<strong>${c.distance_km}km · ${c.vert_m}m↑</strong>${c.high_point ? ` · High point: ${c.high_point}` : ""}${c.route ? `<br><span class="help">${c.route}</span>` : ""}`;
   const cutoffs = c.cutoffs || [];
   if (wrap) wrap.innerHTML = cutoffs.length
-    ? `<table class="trail-table"><thead><tr><th>Checkpoint</th><th>Cutoff</th></tr></thead><tbody>${cutoffs.map(x => `<tr><td>${x.point}</td><td>${x.time}</td></tr>`).join("")}</tbody></table>`
+    ? `<div class="card"><table class="cutoff-table"><thead><tr><th>Checkpoint</th><th>Cutoff</th></tr></thead><tbody>${cutoffs.map(x => `<tr><td>${x.point}</td><td class="status-watch">${x.time}</td></tr>`).join("")}</tbody></table></div>`
     : "";
   profileLoaded = true;
 }
@@ -70,8 +70,8 @@ async function renderLocations() {
   try { const r = await fetch("/api/references?category=trails"); if (r.ok) refs = await r.json(); } catch (e) { /* none */ }
   const items = (Array.isArray(refs) ? refs : []).filter(r => r.name !== "course_profile");
   host.innerHTML = items.length
-    ? items.map(r => `<div class="loc-card"><h3>${r.name.replace(/_/g, " ")}</h3><p>${r.content}</p></div>`).join("")
-    : `<p class="course-source">No training locations recorded yet — tell the coach about a spot in chat (e.g. "my weekend long run is a 12km loop with 600m of climbing") and it remembers.</p>`;
+    ? items.map(r => `<div class="card loc-card"><h2>${r.name.replace(/_/g, " ")}</h2><p>${r.content}</p></div>`).join("")
+    : `<p class="card help">No training locations recorded yet — tell the coach about a spot in chat (e.g. "my weekend long run is a 12km loop with 600m of climbing") and it remembers.</p>`;
   trailsLoaded = true;
 }
 
@@ -349,7 +349,7 @@ function formatSessionDate(isoStr) {
 function renderSessionList() {
   sessionListEl.innerHTML = "";
   if (_sessions.length === 0) {
-    sessionListEl.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:11px">No previous chats</div>';
+    sessionListEl.innerHTML = '<div style="padding:12px;color:var(--ink-muted);font-size:11px">No previous chats</div>';
     return;
   }
   _sessions.forEach(s => {
@@ -1204,20 +1204,20 @@ if (btnGeneratePlan) btnGeneratePlan.addEventListener("click", async () => {
   const label = btnGeneratePlan.textContent;
   btnGeneratePlan.textContent = "Generating…";
   status.style.display = "block";
-  status.style.color = "var(--muted)";
+  status.style.color = "var(--ink-muted)";
   status.textContent = "Building your plan — this can take up to a minute…";
   try {
     const res = await fetch("/api/plan/generate", { method: "POST" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Generation failed");
-    status.style.color = "var(--done)";
+    status.style.color = "var(--status-normal)";
     status.textContent = `Done — ${data.weeks} weeks from ${data.start}, ${data.sessions} sessions. Loading…`;
     planLoaded = false; weekLoaded = false; raceLoaded = false;  // refresh dependent views
     await loadPlan();
     await populateWeekSelect();
     setTimeout(() => { status.style.display = "none"; }, 4000);
   } catch (e) {
-    status.style.color = "var(--missed)";
+    status.style.color = "var(--status-off)";
     status.textContent = e.message;
   } finally {
     btnGeneratePlan.disabled = false;
@@ -1271,7 +1271,7 @@ function syncRaceTargetTime(goal) {
 
 function renderGoalSummary(goal) {
   if (!goal || goal.error) {
-    goalCardEl.innerHTML = `<div style="color:var(--muted)">No active goal set.</div>`;
+    goalCardEl.innerHTML = `<div class="help">No active goal set.</div>`;
     return;
   }
   goalCardEl.innerHTML = `
@@ -1288,6 +1288,24 @@ function renderGoalSummary(goal) {
   syncRaceTargetTime(goal);
 }
 
+// ── Chart colours come from tokens.css ──
+function token(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// Decimal hours as h:mm.
+function hoursHm(hours) {
+  const min = Math.round(hours * 60);
+  return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
+}
+
+function chartAxis(format) {
+  return {
+    ticks: { color: token("--ink-soft"), maxRotation: 0, autoSkipPadding: 12, ...(format && { callback: format }) },
+    grid: { display: false }, border: { display: false },
+  };
+}
+
 function renderPredictionChart(goal, predictions) {
   const canvas = document.getElementById("prediction-chart");
   if (!canvas || typeof Chart === "undefined") return;
@@ -1300,36 +1318,39 @@ function renderPredictionChart(goal, predictions) {
   const aspirationalHrs = goal ? predictions.map(() => goal.aspirational_time_sec / 3600) : [];
 
   if (predictionChart) predictionChart.destroy();
+  predictionChart = null;
+  // Nothing to plot yet: the history below says so.
+  canvas.closest(".card").hidden = !predictions.length;
+  if (!predictions.length) return;
+  const ink = token("--ink");
+  const band = { borderWidth: 0, pointRadius: 0, pointHitRadius: 0, backgroundColor: `${ink}1f` };
   predictionChart = new Chart(canvas, {
     type: "line",
     data: {
       labels,
       datasets: [
+        { ...band, label: "Realistic band", data: lowHrs, fill: "+1" },
+        { ...band, label: "Realistic max", data: highHrs, fill: false },
         {
-          label: "Realistic min", data: lowHrs, borderWidth: 0, pointRadius: 0,
-          backgroundColor: "rgba(249,115,22,0.08)", fill: "+1",
+          label: "Aspirational", data: aspirationalHrs, borderColor: token("--status-better"),
+          backgroundColor: token("--status-better"), borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false,
         },
         {
-          label: "Realistic max", data: highHrs, borderWidth: 0, pointRadius: 0,
-          backgroundColor: "rgba(249,115,22,0.08)", fill: false,
-        },
-        {
-          label: "Aspirational", data: aspirationalHrs, borderColor: "#22c55e",
-          borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false,
-        },
-        {
-          label: "Predicted", data: predictedHrs, borderColor: "#f97316",
-          backgroundColor: "#f97316", borderWidth: 2, pointRadius: 4, fill: false, tension: 0.15,
+          label: "Predicted", data: predictedHrs, borderColor: ink, backgroundColor: ink,
+          borderWidth: 2, pointRadius: predictedHrs.map((_, i) => i === predictedHrs.length - 1 ? 4 : 0),
+          pointHoverRadius: 4, pointHitRadius: 8, fill: false, tension: 0.15, clip: false,
         },
       ],
     },
     options: {
-      responsive: true,
-      plugins: { legend: { labels: { color: "#ccc" } } },
-      scales: {
-        x: { ticks: { color: "#999" }, grid: { color: "rgba(255,255,255,0.05)" } },
-        y: { ticks: { color: "#999", callback: v => `${v}h` }, grid: { color: "rgba(255,255,255,0.05)" } },
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: token("--ink-muted"), boxWidth: 12, boxHeight: 2,
+          filter: item => item.text !== "Realistic max" } },
+        tooltip: { callbacks: { label: item => `${item.dataset.label}: ${hoursHm(item.parsed.y)}` } },
       },
+      scales: { x: chartAxis(), y: { ...chartAxis(v => hoursHm(v)), grace: "10%" } },
     },
   });
 }
@@ -1337,12 +1358,12 @@ function renderPredictionChart(goal, predictions) {
 function renderPredictionHistory(predictions) {
   if (predictions.length === 0) {
     historyListEl.innerHTML =
-      `<div style="color:var(--muted);padding:12px">No predictions yet — click "Analyze Now" to get your first read.</div>`;
+      `<div class="card help">No predictions yet — tap "Analyze now" to get your first read.</div>`;
     return;
   }
   const reversed = [...predictions].reverse(); // most recent first
   historyListEl.innerHTML = reversed.map(p => `
-    <div class="prediction-item verdict-${p.verdict.replace(/[^a-z-]/g, "")}">
+    <div class="card prediction-item verdict-${p.verdict.replace(/[^a-z-]/g, "")}">
       <div class="prediction-item-header">
         <span class="prediction-date">${p.predicted_at.slice(0, 10)}</span>
         <span class="prediction-time">${fmtHms(p.predicted_time_hms)}</span>
@@ -1417,7 +1438,7 @@ goalForm.addEventListener("submit", async (e) => {
   }
 });
 
-// wrap tables in scroll containers after DOM ready
+// Start the app once the DOM is ready
 document.addEventListener("DOMContentLoaded", async () => {
   // First-run gate: an unconfigured instance shows the onboarding wizard instead
   // of the (empty) app. If the check fails, fall through to the app as normal.
@@ -1428,17 +1449,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
   } catch (e) { /* status unavailable — load the app normally */ }
-
-  ["week", "plan"].forEach(id => {
-    const panel = document.getElementById(`panel-${id}`);
-    const table = panel.querySelector("table");
-    if (table && !table.parentElement.classList.contains("table-wrap")) {
-      const wrap = document.createElement("div");
-      wrap.className = "table-wrap";
-      table.parentNode.insertBefore(wrap, table);
-      wrap.appendChild(table);
-    }
-  });
 
   await loadSessionsList();
   if (_sessions.length > 0) {
@@ -1487,7 +1497,7 @@ const RACE_TYPE_BADGE = {
 function renderRacePlan() {
   const tbody = document.getElementById("race-plan-tbody");
   if (!RACE_PLAN.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);padding:16px">Per-checkpoint pacing isn't set up yet. See the <strong>Course</strong> tab for the elevation profile, and the <strong>Fueling Plan</strong> tab for your race fueling.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--ink-muted);padding:16px">Per-checkpoint pacing isn't set up yet. See the <strong>Course</strong> tab for the elevation profile, and the <strong>Fueling Plan</strong> tab for your race fueling.</td></tr>`;
     return;
   }
   tbody.innerHTML = RACE_PLAN.map((cp, i) => {
@@ -1505,24 +1515,24 @@ function renderRacePlan() {
       const net     = cp.alt - prev.alt;
       const grade   = secKm > 0 ? Math.round((secUp / (secKm * 1000)) * 100) : 0;
       const cutoffLine = cp.cutoff
-        ? `<div class="race-detail-cut">⏱ Cutoff ${cp.cutoff}${cp.eta ? ` · ETA ${cp.eta}` : ""}</div>` : "";
+        ? `<div class="race-detail-cut">Cutoff ${cp.cutoff}${cp.eta ? ` · ETA ${cp.eta}` : ""}</div>` : "";
       const s = storyForCheckpoint(cp);
       let storyHtml = "";
       if (s && s.isEnd) {
         storyHtml = `<div class="race-detail-story">
-             <div class="race-detail-story-label">🎥 On course · ${s.story.name}</div>
+             <div class="race-detail-story-label">On course · ${s.story.name}</div>
              <p dir="auto">${s.story.text}</p>
            </div>`;
       } else if (s) {
         storyHtml = `<div class="race-detail-story">
-             <div class="race-detail-story-label">🎥 Part of “${s.story.name}”</div>
+             <div class="race-detail-story-label">Part of “${s.story.name}”</div>
              <p class="race-detail-story-note">Mid-section waypoint — full course story shown under ${s.endName}.</p>
            </div>`;
       }
       detailInner = `
         <div class="race-detail-section">${prev.name} → ${cp.name}</div>
         <div class="race-detail-stats">
-          <span>📏 ${secKm} km</span>
+          <span>${secKm} km</span>
           <span class="up">↑ ${secUp}m</span>
           <span class="down">↓ ${secDown}m</span>
           <span>${net >= 0 ? "+" : ""}${net}m net</span>
@@ -1578,12 +1588,13 @@ async function renderRaceFuel() {
     const rate = f.rate;
     const rateCls = rate >= 80 ? "on" : rate >= 65 ? "mid" : "low";
     return `
-      <div class="fuel-card${f.crux ? " crux" : ""}">
+      <div class="card fuel-card">
         <div class="fuel-card-head">
           <span class="fuel-seg" dir="auto">${f.seg}${f.flag ? ` ${f.flag}` : ""}</span>
+          ${f.crux ? '<span class="td-light status-off">Crux</span>' : ""}
           <span class="fuel-rate fuel-rate-${rateCls}">~${rate} g/hr</span>
         </div>
-        <div class="fuel-card-meta">⏱ ${f.dur} · ${f.carbs}g carbs</div>
+        <div class="fuel-card-meta">${f.dur} · ${f.carbs}g carbs</div>
         <div class="fuel-card-food" dir="auto">${f.food}</div>
       </div>`;
   }).join("") +
@@ -1623,7 +1634,7 @@ function buildRacePlanFromCourse(course) {
     const cutoff = cutoffFor(dest);
     const isFinish = /finish/i.test(dest);
     cps.push({ name: dest, km: s.to_km, alt: s.end_alt, up, down, cutoff, notes: s.text || "",
-      type: isFinish ? "finish" : (cutoff ? "cutoff" : "aid"), flag: isFinish ? "🏁" : "" });
+      type: isFinish ? "finish" : (cutoff ? "cutoff" : "aid") });
   });
   return cps;
 }
@@ -1665,26 +1676,95 @@ async function loadCourseData() {
 
 let courseChart = null;
 
+// Aid stations (and the finish) to mark on the profile; `cutoff` is null without one.
+function courseMarkers(course) {
+  return buildRacePlanFromCourse(course).slice(1).map(cp =>
+    ({ km: cp.km, alt: cp.alt, name: cp.name.split(" — ")[0].replace(/\s+aid$/i, ""), cutoff: cp.cutoff }));
+}
+
+// Put each label in the first of `rows` rows where it clears the one before it,
+// kept inside left..right. A label with no free row gets row -1 (dot only).
+function placeLabels(labels, left, right, rows) {
+  const ends = Array(rows).fill(-Infinity);
+  return labels.map(({ x, width }) => {
+    const start = Math.max(left, Math.min(x - width / 2, right - width));
+    const row = ends.findIndex(end => start >= end + 6);
+    if (row >= 0) ends[row] = start + width;
+    return { start, row };
+  });
+}
+
+const LABEL_ROWS = 3, LABEL_HEIGHT = 14;
+
+function markerPlugin(markers) {
+  return {
+    id: "aidStations",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales: { x, y } } = chart;
+      ctx.save();
+      ctx.font = `700 11px ${token("--font-sans")}`;
+      const labels = markers.map(m => {
+        const text = `${m.name}${m.cutoff ? ` ${m.cutoff}` : ""}`.toUpperCase();
+        return { m, text, x: x.getPixelForValue(m.km), width: ctx.measureText(text).width };
+      });
+      const places = placeLabels(labels, 0, chart.width, LABEL_ROWS);
+      const rowTop = row => chartArea.top - (LABEL_ROWS - row) * LABEL_HEIGHT;
+      const colour = m => token(m.cutoff ? "--status-watch" : "--ink-soft");
+      labels.forEach(({ m, x: px }, i) => {
+        const py = y.getPixelForValue(m.alt);
+        ctx.fillStyle = ctx.strokeStyle = colour(m);
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, 2 * Math.PI);
+        ctx.fill();
+        if (places[i].row < 0) return;
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.moveTo(px, rowTop(places[i].row) + LABEL_HEIGHT);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+      labels.forEach(({ m, text, width }, i) => {
+        const { start, row } = places[i];
+        if (row < 0) return;
+        ctx.fillStyle = token("--tile");
+        ctx.fillRect(start - 2, rowTop(row), width + 4, LABEL_HEIGHT);
+        ctx.fillStyle = colour(m);
+        ctx.fillText(text, start, rowTop(row) + 10);
+      });
+      ctx.restore();
+    },
+  };
+}
+
 function renderCourseChart() {
   const canvas = document.getElementById("course-elevation-chart");
   if (!canvas || typeof Chart === "undefined") return;
   if (courseChart) courseChart.destroy();
+  const markers = courseMarkers(COURSE_DATA);
+  const lastKm = Math.max(0, ...RACE_ELEVATION.map(p => p.km), ...markers.map(m => m.km));
   courseChart = new Chart(canvas, {
     type: "line",
     data: {
-      labels: RACE_ELEVATION.map(p => `${p.km}`),
       datasets: [{
-        label: "Elevation (m)", data: RACE_ELEVATION.map(p => p.alt),
-        borderColor: "#f97316", backgroundColor: "rgba(249,115,22,0.12)",
-        borderWidth: 2, pointRadius: 3, fill: true, tension: 0.2,
+        label: "Elevation (m)", data: RACE_ELEVATION.map(p => ({ x: p.km, y: p.alt })),
+        borderColor: token("--ink-soft"), backgroundColor: `${token("--tile-light")}26`,
+        borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 8, fill: "start", tension: 0.2,
       }],
     },
+    plugins: [markerPlugin(markers)],
     options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
+      responsive: true, maintainAspectRatio: false,
+      layout: { padding: { top: LABEL_ROWS * LABEL_HEIGHT, right: 4 } },
+      interaction: { mode: "nearest", intersect: false, axis: "x" },
+      plugins: {
+        legend: { display: false },
+        tooltip: { displayColors: false, callbacks: {
+          title: items => items.length ? `${items[0].parsed.x} km` : "", label: item => `${item.parsed.y} m` } },
+      },
       scales: {
-        x: { title: { display: true, text: "km", color: "#999" }, ticks: { color: "#999" }, grid: { color: "rgba(255,255,255,0.05)" } },
-        y: { ticks: { color: "#999", callback: v => `${v}m` }, grid: { color: "rgba(255,255,255,0.05)" } },
+        x: { ...chartAxis(v => `${v} km`), type: "linear", min: 0, max: lastKm },
+        y: chartAxis(v => `${v} m`),
       },
     },
   });
@@ -1695,18 +1775,18 @@ async function renderCourse() {
     await loadCourseData();
   } catch (e) {
     const el = document.getElementById("course-story");
-    if (el) el.innerHTML = `<p class="story-load-error">Couldn't load course data. Reload to retry.</p>`;
+    if (el) el.innerHTML = `<p class="card help">Couldn't load course data. Reload to retry.</p>`;
     return;
   }
   renderCourseChart();
   const el = document.getElementById("course-story");
   el.innerHTML = COURSE_STORY.map((ch, i) => `
-    <section class="story-chapter">
+    <section class="card story-chapter">
       <div class="story-chapter-num">${String(i + 1).padStart(2, "0")}</div>
       ${ch.img
         ? `<img class="story-chapter-img" src="/img/course/${ch.img}" alt="${ch.name}" loading="lazy" />`
         : `<div class="story-chapter-img story-chapter-img-missing">No footage — 2026 reroute not filmed</div>`}
-      <h3>${ch.name}</h3>
+      <h2>${ch.name}</h2>
       <div class="story-chapter-caption">${ch.caption}</div>
       <p dir="auto">${ch.text}</p>
     </section>
