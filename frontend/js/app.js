@@ -1308,7 +1308,10 @@ function chartAxis(format) {
 
 function renderPredictionChart(goal, predictions) {
   const canvas = document.getElementById("prediction-chart");
-  if (!canvas || typeof Chart === "undefined") return;
+  if (!canvas) return;
+  // The card keeps its size with nothing to plot, so the page does not jump.
+  document.getElementById("prediction-empty").hidden = !!predictions.length;
+  if (typeof Chart === "undefined") return;
   const labels = predictions.map(p =>
     new Date(p.predicted_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
   );
@@ -1319,8 +1322,6 @@ function renderPredictionChart(goal, predictions) {
 
   if (predictionChart) predictionChart.destroy();
   predictionChart = null;
-  // Nothing to plot yet: the history below says so.
-  canvas.closest(".card").hidden = !predictions.length;
   if (!predictions.length) return;
   const ink = token("--ink");
   const band = { borderWidth: 0, pointRadius: 0, pointHitRadius: 0, backgroundColor: `${ink}1f` };
@@ -1356,11 +1357,7 @@ function renderPredictionChart(goal, predictions) {
 }
 
 function renderPredictionHistory(predictions) {
-  if (predictions.length === 0) {
-    historyListEl.innerHTML =
-      `<div class="card help">No predictions yet — tap "Analyze now" to get your first read.</div>`;
-    return;
-  }
+  document.getElementById("prediction-history").hidden = !predictions.length;
   const reversed = [...predictions].reverse(); // most recent first
   historyListEl.innerHTML = reversed.map(p => `
     <div class="card prediction-item verdict-${p.verdict.replace(/[^a-z-]/g, "")}">

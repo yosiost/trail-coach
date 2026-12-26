@@ -149,7 +149,7 @@
 
           <!-- Fueling Plan sub-view -->
           <div id="race-view-fuel" class="race-view">
-            <div class="race-fuel-target">Target <strong>85 g/hr</strong> carbs · fuel by aid-station segment</div>
+            <div class="race-fuel-target">Target <strong>85 g/hr</strong> carbs</div>
             <div id="race-fuel-list"></div>
           </div>
         </div>
@@ -199,11 +199,16 @@
           <div id="goal-summary-card" class="card"></div>
           <div id="analyze-status" style="display:none"></div>
           <div class="card">
-            <div class="chart-box"><canvas id="prediction-chart"></canvas></div>
+            <div class="chart-box">
+              <canvas id="prediction-chart"></canvas>
+              <p id="prediction-empty" class="chart-empty" hidden>No predictions yet. Tap Analyze now.</p>
+            </div>
           </div>
 
-          <h2 class="td-label section-label">Prediction history</h2>
-          <div id="prediction-history-list"></div>
+          <div id="prediction-history" hidden>
+            <h2 class="td-label section-label">Prediction history</h2>
+            <div id="prediction-history-list"></div>
+          </div>
 
           <h2 class="td-label section-label">Edit goal</h2>
           <section class="card">
@@ -271,7 +276,7 @@
         <h2 class="td-label section-label">Timezone</h2>
         <section class="card">
         <div class="goal-form">
-          <label class="sg-field">Athlete timezone (IANA)<input id="sg-timezone" type="text" placeholder="Asia/Jerusalem" /></label>
+          <label class="sg-field"><input id="sg-timezone" type="text" aria-label="Athlete timezone (IANA)" placeholder="Asia/Jerusalem" /></label>
           <div class="settings-save-row">
             <button class="btn-sec" id="settings-tz-save" type="button">Save timezone</button>
             <span class="settings-status" id="settings-tz-status"></span>
@@ -283,8 +288,8 @@
         <h2 class="td-label section-label">Content language</h2>
         <section class="card">
         <div class="goal-form">
-          <label>Content language
-            <select id="sc-language"></select>
+          <label>
+            <select id="sc-language" aria-label="Content language"></select>
           </label>
           <div>
             <button class="btn-sec" id="settings-language-save" type="button">Save language</button>
@@ -311,8 +316,8 @@
         <h2 class="td-label section-label">Dictation</h2>
         <section class="card">
         <div class="goal-form" id="settings-dictation-form">
-          <label>Dictation languages
-            <input id="sd-langs" type="text" placeholder="en-US, he-IL, fr-FR" />
+          <label>
+            <input id="sd-langs" type="text" aria-label="Dictation languages" placeholder="en-US, he-IL, fr-FR" />
           </label>
           <div>
             <button class="btn-sec" id="settings-dictation-save" type="button">Save dictation languages</button>

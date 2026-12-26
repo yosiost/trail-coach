@@ -80,3 +80,18 @@ def test_marker_labels_never_overlap_or_leave_the_chart():
     places = _node("placeLabels", f"placeLabels({json.dumps(labels)}, 0, 320, 3)")
     assert [p["row"] for p in places] == [0, 1, 2, -1, 0]
     assert places[0]["start"] == 0 and places[-1]["start"] == 240
+
+
+def test_settings_fields_do_not_repeat_their_section_label():
+    html = (FRONTEND / "index.html").read_text()
+    for field, name in (("sg-timezone", "Athlete timezone (IANA)"), ("sc-language", "Content language"),
+                        ("sd-langs", "Dictation languages")):
+        assert re.search(rf'id="{field}"[^>]*aria-label="{re.escape(name)}"', html), field
+        assert not re.search(rf"<label[^>]*>\s*{re.escape(name)}", html), field
+
+
+def test_prediction_chart_card_stays_when_there_are_no_predictions():
+    source = APP_JS.read_text()
+    assert 'closest(".card").hidden' not in source
+    html = (FRONTEND / "index.html").read_text()
+    assert 'id="prediction-empty"' in html and 'id="prediction-history" hidden' in html
