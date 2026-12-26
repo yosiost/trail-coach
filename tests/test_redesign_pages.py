@@ -61,6 +61,20 @@ def test_course_markers_name_aid_stations_and_cutoffs():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_shipped_example_course_shows_every_cutoff():
+    course = json.loads((FRONTEND.parent / "examples/courses/generic_50k.json").read_text())
+    markers = _node("courseMarkers", f"courseMarkers({json.dumps(course)})")
+    assert [(m["name"], m["cutoff"]) for m in markers] == [
+        ("Ridgeline", "10:00"), ("High Col", "13:30"), ("Lakeside", "16:30"), ("Finish", "19:00")]
+
+
+def test_form_controls_share_one_token_style():
+    css = _sources()["style.css"]
+    assert css.count("appearance: none") >= 2 and "accent-color" not in css
+    assert not re.search(r"(goal-form|onboarding|persona-editor)[^{}]*:focus[^{}]*\{[^}]*outline: none", css)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_marker_labels_never_overlap_or_leave_the_chart():
     labels = [{"x": x, "width": 80} for x in (0, 20, 40, 60, 300)]
     places = _node("placeLabels", f"placeLabels({json.dumps(labels)}, 0, 320, 3)")

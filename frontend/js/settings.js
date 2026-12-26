@@ -72,7 +72,7 @@ async function loadContentLanguage() {
     state = next;
     select.innerHTML = state.languages.map(l => `<option>${l}</option>`).join("");
     select.value = state.language;
-    translate.textContent = `Translate existing plan notes to ${state.language}`;
+    translate.textContent = "Translate plan notes";
     translate.hidden = !state.notes;
   };
   const call = async (url, options) => {

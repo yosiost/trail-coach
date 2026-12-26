@@ -35,10 +35,8 @@ button, input, select, textarea { font-family: inherit; }
 /* Race switcher (sidebar header) */
 #race-switcher { padding: 0 0 var(--space-4); }
 #race-select {
-  width: 100%; min-height: var(--touch-min); padding: 0 var(--space-3);
-  background: var(--tabbar-bg); color: var(--ink);
-  border: 1px solid var(--tile-line); border-radius: var(--radius-row);
-  font-size: 12px; cursor: pointer;
+  width: 100%; min-height: var(--touch-min); padding: 0 var(--space-7) 0 var(--space-3);
+  font-size: 12px;
 }
 
 /* ── Main content ── */
@@ -287,32 +285,47 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .btn-primary:disabled { opacity: 0.6; cursor: default; }
 .card .btn-sec, #onboarding .btn-sec { background: var(--tile-line); }
 
+/* ── Form controls: one style for the whole app ── */
+input:where(:not([type="checkbox"], [type="radio"])), select, textarea {
+  width: 100%; min-width: 0; min-height: var(--touch-min); padding: var(--space-2) var(--space-4);
+  background-color: var(--tabbar-bg); color: var(--ink); border: 1px solid var(--tile-line); border-radius: var(--radius-row);
+  font-size: 16px; /* prevents iOS zoom */
+  font-weight: 500; letter-spacing: normal;
+}
+select {
+  appearance: none; -webkit-appearance: none; padding-right: var(--space-7); text-overflow: ellipsis; cursor: pointer;
+  /* The chevron, drawn from a token so it needs no image file. */
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%), linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position: right 19px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+input[type="checkbox"], input[type="radio"] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; flex-shrink: 0;
+  width: 20px; height: 20px; margin: 0; padding: 0; cursor: pointer;
+  background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: var(--space-1);
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="radio"]:checked { border: 6px solid var(--ink); }
+input[type="checkbox"]:checked { background: var(--ink); border-color: var(--ink); }
+input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; margin-top: -2px; border: solid var(--ink-dark); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
 /* ── Forms (Settings, Progress, onboarding) ── */
 .goal-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: end; margin-bottom: var(--space-2); }
 .goal-form > div, .goal-form > p, .goal-form > .settings-status, .goal-form > button, .goal-form > .nr-copy, .goal-form > label:first-child, .goal-form > .sg-field { grid-column: 1 / -1; }
 #goal-edit-form > label:first-child { grid-column: auto; }
 .goal-form > button { justify-self: start; }
-.goal-form > .settings-status:empty { display: none; }
+.goal-form > .settings-status { min-height: 16px; }
+.card > .goal-form:last-child, #new-race-details > .goal-form { margin-bottom: 0; }
 .goal-form label, #onboarding label {
   display: flex; flex-direction: column; gap: var(--space-1); min-width: 0;
   font-size: 11px; line-height: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft);
 }
-.goal-form input, .goal-form select, .persona-editor textarea,
-#onboarding input, #onboarding select, #onboarding textarea {
-  width: 100%; min-width: 0; min-height: var(--touch-min); padding: var(--space-2) var(--space-4);
-  background: var(--tabbar-bg); color: var(--ink); border: 1px solid var(--tile-line); border-radius: var(--radius-row);
-  font-size: 16px; /* prevents iOS zoom */
-  font-weight: 500; letter-spacing: normal;
-}
-.goal-form input:focus, .goal-form select:focus, .persona-editor textarea:focus,
-#onboarding input:focus, #onboarding select:focus, #onboarding textarea:focus { outline: none; border-color: var(--ink); }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .goal-form label.nr-copy, .persona-editor .pe-choice {
-  flex-direction: row; align-items: center; gap: var(--space-2); min-height: var(--touch-min);
+  display: flex; flex-direction: row; align-items: center; gap: var(--space-2); min-height: var(--touch-min);
 }
 .goal-form label.nr-copy { font-size: 14px; font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--ink); }
 .persona-editor textarea.pe-desc { min-height: 96px; }
-.goal-form label.nr-copy input, .persona-editor .pe-choice input, #onboarding .pe-choice input { width: 20px; min-height: 20px; height: 20px; flex-shrink: 0; }
 .goal-form .settings-save-row, .goal-form > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .settings-status { font-size: 12px; color: var(--ink-muted); }
 @media (min-width: 900px) {
@@ -346,7 +359,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .race-seg-btn.active { background: var(--ink); color: var(--ink-dark); }
 .race-view { display: none; }
 .race-view.active { display: block; }
-.race-hint { color: var(--ink-muted); font-size: 12px; margin-bottom: var(--space-2); text-align: center; }
 
 #race-view-plan .card { padding: var(--space-2); }
 .race-plan-table thead th { position: static; }
@@ -364,7 +376,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .race-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 1px 6px; border-radius: var(--space-1); white-space: nowrap; background: var(--tabbar-bg); color: var(--ink-soft); }
 .race-badge-cutoff   { color: var(--status-watch); }
 .race-badge-critical { color: var(--status-off); }
-.race-badge-finish   { color: var(--status-normal); }
 
 .race-detail-row > td { padding: var(--space-2) 0; }
 .race-detail-card { background: var(--tabbar-bg); border-radius: var(--radius-row); padding: var(--space-3) var(--space-4); }
@@ -381,7 +392,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .race-fuel-target strong { color: var(--ink); }
 .fuel-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-1); }
 .fuel-seg { font-size: 14px; font-weight: 700; margin-right: auto; }
-.fuel-rate { font-size: 11px; font-weight: 700; white-space: nowrap; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--tabbar-bg); }
+.fuel-rate { font-size: 11px; font-weight: 700; white-space: nowrap; }
 .fuel-rate-on  { color: var(--status-normal); }
 .fuel-rate-mid { color: var(--status-watch); }
 .fuel-rate-low { color: var(--status-off); }
@@ -399,7 +410,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 #course-story .story-chapter:not(:last-child) { margin-bottom: var(--space-3); }
 .story-chapter-num { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: var(--space-2); }
 .story-chapter-img { width: 100%; height: 220px; object-fit: cover; border-radius: var(--radius-row); background: var(--tabbar-bg); margin-bottom: var(--space-3); display: block; }
-.story-chapter-img-missing { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--ink-soft); font-size: 12px; }
 .story-chapter h2 { margin-bottom: var(--space-1); }
 .story-chapter-caption { font-size: 12px; line-height: 16px; color: var(--ink-soft); margin-bottom: var(--space-2); }
 .story-chapter p { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
@@ -491,11 +501,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .btn-sec:disabled { opacity: 0.4; cursor: default; }
 .week-nav, .week-tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
 .week-nav .btn-sec { flex: 1; }
-#week-select, #plan-filter {
-  min-height: var(--touch-min); min-width: 0; padding: 0 var(--space-4);
-  background: var(--tabbar-bg); color: var(--ink); border: 1px solid var(--tile-line);
-  border-radius: var(--radius-row); font-size: 16px; /* prevents iOS zoom */
-}
 #week-select { flex: 1; }
 @media (max-width: 599px) {
   .week-tools { flex-wrap: wrap; }
@@ -639,7 +644,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 }
 #onboarding label.ob-choice { align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: var(--radius-row); }
 #onboarding label.ob-choice.sel { border-color: var(--ink); background: var(--contour); }
-#onboarding label.ob-choice input { width: 20px; min-height: 20px; height: 20px; flex-shrink: 0; }
 #onboarding .ob-choice-t { font-weight: 700; }
 #onboarding .ob-choice-d { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 #onboarding .ob-err { color: var(--status-off); font-size: 12px; margin-top: var(--space-3); min-height: 16px; }
@@ -651,6 +655,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .persona-editor .pe-choices { display: flex; flex-direction: column; margin-bottom: var(--space-2); }
 .persona-editor .pe-choice { font-size: 14px; cursor: pointer; }
 .persona-editor textarea { margin-bottom: var(--space-2); resize: vertical; }
+.persona-editor textarea.pe-text { height: 240px; overflow-y: auto; font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 24px; }
 .persona-editor .pe-gen { margin-bottom: var(--space-2); }
 .persona-editor .pe-gen-status { font-size: 12px; color: var(--ink-muted); margin-left: var(--space-2); }
 .persona-editor .pe-err { font-size: 12px; color: var(--status-off); min-height: 14px; }

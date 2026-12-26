@@ -71,7 +71,7 @@ async function renderLocations() {
   const items = (Array.isArray(refs) ? refs : []).filter(r => r.name !== "course_profile");
   host.innerHTML = items.length
     ? items.map(r => `<div class="card loc-card"><h2>${r.name.replace(/_/g, " ")}</h2><p>${r.content}</p></div>`).join("")
-    : `<p class="card help">No training locations recorded yet — tell the coach about a spot in chat (e.g. "my weekend long run is a 12km loop with 600m of climbing") and it remembers.</p>`;
+    : `<p class="card help">No training locations yet. Tell the coach about one in chat.</p>`;
   trailsLoaded = true;
 }
 
@@ -1485,13 +1485,10 @@ function storyForCheckpoint(cp) {
   return { story: COURSE_STORY[i], isEnd, endName: endCp ? endCp.name : null };
 }
 
+// Badges mark exceptions only; an ordinary checkpoint has none.
 const RACE_TYPE_BADGE = {
-  aid:        { label: "AID",   cls: "aid" },
   cutoff:     { label: "CUT",   cls: "cutoff" },
   critical:   { label: "CRUX",  cls: "critical" },
-  checkpoint: { label: "CP",    cls: "checkpoint" },
-  start:      { label: "START", cls: "aid" },
-  finish:     { label: "FIN",   cls: "finish" },
 };
 
 function renderRacePlan() {
@@ -1519,7 +1516,8 @@ function renderRacePlan() {
       const s = storyForCheckpoint(cp);
       let storyHtml = "";
       if (s && s.isEnd) {
-        storyHtml = `<div class="race-detail-story">
+        // The notes above are this same text when the checkpoint ends the chapter.
+        if (s.story.text !== cp.notes) storyHtml = `<div class="race-detail-story">
              <div class="race-detail-story-label">On course · ${s.story.name}</div>
              <p dir="auto">${s.story.text}</p>
            </div>`;
@@ -1617,9 +1615,13 @@ document.querySelectorAll(".race-seg-btn").forEach(btn => {
 function buildRacePlanFromCourse(course) {
   const segs = (course && course.segments) || [];
   if (!segs.length) return [];
+  // "Lakeside — the long descent" and "Lakeside Aid" are the same place.
+  const place = (name) => name.split(" — ")[0].replace(/\s+aid$/i, "");
   const cutoffFor = (name) => {
+    const here = place(name);
     for (const c of (course.cutoffs || [])) {
-      if (c.point === name || c.point.includes(name) || name.includes(c.point)) return c.time;
+      const point = place(c.point);
+      if (point.includes(here) || here.includes(point)) return c.time;
     }
     return null;
   };
@@ -1783,9 +1785,7 @@ async function renderCourse() {
   el.innerHTML = COURSE_STORY.map((ch, i) => `
     <section class="card story-chapter">
       <div class="story-chapter-num">${String(i + 1).padStart(2, "0")}</div>
-      ${ch.img
-        ? `<img class="story-chapter-img" src="/img/course/${ch.img}" alt="${ch.name}" loading="lazy" />`
-        : `<div class="story-chapter-img story-chapter-img-missing">No footage — 2026 reroute not filmed</div>`}
+      ${ch.img ? `<img class="story-chapter-img" src="/img/course/${ch.img}" alt="${ch.name}" loading="lazy" />` : ""}
       <h2>${ch.name}</h2>
       <div class="story-chapter-caption">${ch.caption}</div>
       <p dir="auto">${ch.text}</p>
