@@ -311,6 +311,13 @@ select {
 }
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+/* iOS Safari gives date inputs their own minimum width, height and centred text. */
+input[type="date"] {
+  -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box;
+  width: 100%; min-width: 0; height: var(--touch-min); text-align: left;
+  line-height: calc(var(--touch-min) - 2 * var(--space-2) - 2px); /* centres the value */
+}
+input[type="date"]::-webkit-date-and-time-value { margin: 0; min-height: 1lh; text-align: left; }
 input[type="checkbox"], input[type="radio"] {
   appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; flex-shrink: 0;
   width: 20px; height: 20px; margin: 0; padding: 0; cursor: pointer;
@@ -323,6 +330,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 
 /* ── Forms (Settings, Progress, onboarding) ── */
 .goal-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: end; margin-bottom: var(--space-2); }
+.goal-form > * { min-width: 0; }
 .goal-form > div, .goal-form > p, .goal-form > .settings-status, .goal-form > button, .goal-form > .nr-copy, .goal-form > label:first-child, .goal-form > .sg-field { grid-column: 1 / -1; }
 #goal-edit-form > label:first-child { grid-column: auto; }
 .goal-form > button { justify-self: start; }
