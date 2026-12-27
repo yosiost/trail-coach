@@ -88,17 +88,15 @@
       <!-- This Week panel -->
       <div id="panel-week" class="panel">
         <div class="pg-body">
-          <header class="td-header pg-header">
+          <header class="td-header pg-header week-header">
             <h1 id="week-title">Loading…</h1>
-          </header>
-          <div class="week-nav">
-            <button type="button" class="btn-sec" id="btn-prev-week">‹ Previous</button>
-            <button type="button" class="btn-sec" id="btn-next-week">Next ›</button>
-          </div>
-          <div class="week-tools">
-            <select id="week-select" aria-label="Week"></select>
             <button type="button" class="btn-sec" id="btn-toggle-detail" aria-pressed="false">Detail</button>
             <button type="button" class="btn-sec" id="btn-refresh-week" title="Refresh" aria-label="Refresh">↻</button>
+          </header>
+          <div class="week-nav">
+            <button type="button" class="btn-sec" id="btn-prev-week" title="Previous week" aria-label="Previous week">‹</button>
+            <select id="week-select" aria-label="Week"></select>
+            <button type="button" class="btn-sec" id="btn-next-week" title="Next week" aria-label="Next week">›</button>
           </div>
           <div id="week-summary"></div>
           <div id="week-days"></div>

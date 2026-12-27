@@ -511,14 +511,12 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 }
 .btn-sec.active { background: var(--ink); color: var(--ink-dark); }
 .btn-sec:disabled { opacity: 0.4; cursor: default; }
-.week-nav, .week-tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
-.week-nav .btn-sec { flex: 1; }
-#week-select { flex: 1; }
-@media (max-width: 599px) {
-  .week-tools { flex-wrap: wrap; }
-  #week-select { flex-basis: 100%; }
-  .week-tools .btn-sec { flex: 1; }
-}
+.week-header { display: flex; align-items: center; gap: var(--space-2); }
+.td-header.week-header h1 { flex: 1; min-width: 0; margin: 0; font-size: 26px; line-height: 28px; }
+.week-header .btn-sec { padding: 0 var(--space-3); }
+.week-nav { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
+.week-nav .btn-sec { padding: 0; font-size: 20px; }
+#week-select { flex: 1; min-width: 0; }
 .wk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
 .wk-tiles .td-card + .td-card { margin-top: 0; }
 .wk-tiles .td-card:first-child { grid-column: 1 / -1; }
@@ -548,6 +546,9 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 .wk-act { display: grid; grid-template-columns: 60px 30px; gap: 0 var(--space-2); align-items: end; }
 .wk-act + .wk-act { margin-top: var(--space-2); }
 .wk-act.extra { color: var(--ink-soft); font-weight: 500; }
+/* A linked actual: the figures are the tap target, and HR stays level with them. */
+.wk-link, .wk-act.linked > div:last-child { display: flex; flex-direction: column; justify-content: center; min-height: var(--touch-min); }
+.wk-link { color: inherit; text-decoration: none; }
 .wk-row.today { background: var(--ink); color: var(--ink-dark); }
 .today .wk-planned, .today .wk-act.extra { color: var(--ink-dark-muted); }
 .today .status-normal { color: var(--ink-dark); }
