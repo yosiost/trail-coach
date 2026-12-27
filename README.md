@@ -176,6 +176,7 @@ trail-coach/
 pip install -r requirements.txt -r requirements-dev.txt
 pytest            # unit tests: planner (date math + LLM-output parsing), db,
                   # onboarding, personas — SQLite, no network, no LLM calls
+playwright install chromium   # once, for the browser checks in tests/browser
 ```
 
 CI runs the suite on Python 3.11 / 3.12 ([workflow](.github/workflows/ci.yml)).

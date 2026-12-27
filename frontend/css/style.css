@@ -425,6 +425,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 .profile-meta .help { margin: 0; }
 .cutoff-table td:last-child { font-weight: 700; white-space: nowrap; }
 .chart-box { position: relative; height: 220px; }
+.chart-box canvas { max-width: 100%; }  /* an undrawn canvas is 300px wide */
 .chart-box.course-chart { height: 280px; }
 .chart-empty:not([hidden]) { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 12px; color: var(--ink-muted); }
 #course-story .story-chapter:not(:last-child) { margin-bottom: var(--space-3); }
