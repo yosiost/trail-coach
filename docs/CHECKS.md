@@ -4,8 +4,8 @@ Every PR is checked against this list, not only against its own issue. QA marks 
 When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come back. `[auto]` means a test covers it; the rest are checked by hand (screenshots, a real run).
 
 ## Everywhere
-- **C1** No horizontal overflow and nothing overlapping at 320px, 390px and 1280px, on every tab.
-- **C2** No JavaScript errors in the console on any tab.
+- **C1** No horizontal overflow and nothing overlapping at 320px, 390px and 1280px, on every tab. `[auto]` horizontal overflow only, on demo data: `tests/browser/test_ui.py::test_c1_no_horizontal_overflow`. Overlapping is checked by hand.
+- **C2** No JavaScript errors in the console on any tab. `[auto]` `tests/browser/test_ui.py::test_c2_no_console_errors`
 - **C3** Every trend graph that existed stays, styled by `docs/DESIGN.md`.
 - **C4** `docs/DESIGN.md` holds: one orange thing per screen, status as word plus colour, no coloured left borders, the Unslop rules.
 - **C5** UI text in English; coach-written text follows the Content language setting and renders with `dir="auto"` (Hebrew tables open at their first column).
@@ -14,25 +14,25 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 
 ## Today
 - **C8** Loads with real data: verdict, recovery metrics with their graphs, today's and tomorrow's sessions, this week's totals.
-- **C9** "Today" is the athlete's local date (timezone setting), not the server's (#33).
+- **C9** "Today" is the athlete's local date (timezone setting), not the server's (#33). `[auto]` `tests/test_checks.py::test_c9_today_is_the_athletes_local_date`
 
 ## Week
-- **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different.
-- **C11** Every actual activity with an id links to Garmin, in the table and in Detail (#62).
-- **C12** Missed sessions say "Missed"; extra activities say "Extra" and their sport; long sport names wrap inside their column.
+- **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
+- **C11** Every actual activity with an id links to Garmin, in the table and in Detail (#62). `[auto]` `tests/browser/test_ui.py::test_c11_every_activity_links_to_garmin`
+- **C12** Missed sessions say "Missed"; extra activities say "Extra" and their sport; long sport names wrap inside their column. `[auto]` `tests/browser/test_ui.py::test_c12_missed_and_extra_labels`
 - **C13** Detail view adds information (notes, each activity); the week controls fit one row.
 
 ## Plan
-- **C14** The current week and today are highlighted; filtering and clearing the filter restores which weeks were open.
+- **C14** The current week and today are highlighted; filtering and clearing the filter restores which weeks were open. `[auto]` `tests/browser/test_ui.py::test_c14_current_week_and_today_highlighted` (marked by label; the styling is checked by hand)
 
 ## Chat
 - **C15** Replies stream; Markdown renders; Send is the only orange element.
 
 ## Race and course
-- **C16** Every checkpoint cutoff shows on the course chart and in the race table (Lakeside, #59).
+- **C16** Every checkpoint cutoff shows on the course chart and in the race table (Lakeside, #59). `[auto]` `tests/browser/test_ui.py::test_c16_every_cutoff_on_course_chart`, `::test_c16_every_cutoff_in_race_table`
 - **C17** Plan dates are computed by the app, never by the model.
 
 ## Settings and data
 - **C18** Saving a race, timezone, language or persona persists after a reload.
-- **C19** With auth enabled, every `/api/*` route requires a signed-in user.
+- **C19** With auth enabled, every `/api/*` route requires a signed-in user. `[auto]` `tests/test_checks.py::test_c19_api_route_requires_login` (except `/api/strava/webhook`, which Strava calls without a login)
 - **C20** All tests pass; the count matches what the PR claims.
