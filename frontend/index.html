@@ -122,10 +122,15 @@
 
       <!-- Race panel -->
       <div id="panel-race" class="panel">
-        <div class="page">
+        <div class="page is-loading">
           <header class="page-header">
             <h1>Race plan</h1>
           </header>
+          <div class="skel" role="status" aria-label="Loading">
+            <div class="card"><i class="sk"></i><i class="sk sk-short"></i></div>
+            <i class="sk sk-segments"></i>
+            <div class="card"><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i></div>
+          </div>
           <div class="card race-meta" id="race-meta">
             Target <span id="race-target-time">—</span>
           </div>
@@ -156,10 +161,14 @@
 
       <!-- Profile panel -->
       <div id="panel-profile" class="panel">
-        <div class="page">
+        <div class="page is-loading">
           <header class="page-header">
             <h1>Course profile</h1>
           </header>
+          <div class="skel" role="status" aria-label="Loading">
+            <div class="card"><i class="sk"></i><i class="sk"></i><i class="sk sk-short"></i></div>
+            <div class="card"><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i></div>
+          </div>
           <div class="card profile-meta" id="profile-meta"></div>
           <div id="profile-img-wrap"></div>
         </div>
@@ -167,10 +176,14 @@
 
       <!-- Course panel -->
       <div id="panel-course" class="panel">
-        <div class="page">
+        <div class="page is-loading">
           <header class="page-header">
             <h1>Course recon</h1>
           </header>
+          <div class="skel" role="status" aria-label="Loading">
+            <div class="card"><i class="sk sk-chart sk-chart-course"></i></div>
+            <div class="card"><i class="sk sk-image"></i><i class="sk"></i><i class="sk sk-short"></i></div>
+          </div>
           <div class="card">
             <div class="chart-box course-chart"><canvas id="course-elevation-chart"></canvas></div>
           </div>
@@ -180,21 +193,28 @@
 
       <!-- Locations panel -->
       <div id="panel-trails" class="panel">
-        <div class="page">
+        <div class="page is-loading">
           <header class="page-header">
             <h1>Locations</h1>
           </header>
+          <div class="skel" role="status" aria-label="Loading">
+            <div class="card"><i class="sk"></i><i class="sk sk-short"></i></div>
+          </div>
           <div id="locations-list"></div>
         </div>
       </div>
 
       <!-- Progress panel -->
       <div id="panel-progress" class="panel">
-        <div class="page">
+        <div class="page is-loading">
           <header class="page-header">
             <h1>Progress</h1>
             <button type="button" class="btn-sec" id="btn-analyze-now">Analyze now</button>
           </header>
+          <div class="skel" role="status" aria-label="Loading">
+            <div class="card"><i class="sk"></i><i class="sk"></i><i class="sk sk-short"></i><i class="sk sk-short"></i></div>
+            <div class="card"><i class="sk sk-chart"></i></div>
+          </div>
           <div id="goal-summary-card" class="card"></div>
           <div id="analyze-status" style="display:none"></div>
           <div class="card">
