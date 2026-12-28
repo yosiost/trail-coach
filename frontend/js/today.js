@@ -6,6 +6,10 @@ const TODAY_METRICS = [
 ];
 let todayCharts = [];
 let todayRequest = 0;
+let todayShown = null;    // {data, savedAt} on screen
+let todayFailed = false;  // the last refresh failed
+let todayDrawn = "";      // what was last drawn: an unchanged refresh redraws nothing
+const TODAY_SKELETON = document.getElementById("today-body").innerHTML;
 
 function fmtMinutes(min) {
   const total = Math.round(min);
@@ -135,7 +139,7 @@ function sessionFacts(s) {
   ].filter(Boolean).join(" · ");
 }
 
-function todayHeader(data) {
+function todayHeader(data, note) {
   const goal = data.goal
     ? `${data.goal.name} · ${new Date(`${data.goal.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}`
     : "";
@@ -143,6 +147,7 @@ function todayHeader(data) {
     <p class="td-eyebrow">${fmtDay(data.today)}${goal ? ` · <span dir="auto">${escHtml(goal)}</span>` : ""}</p>
     <h1>${escHtml(data.verdict.headline)}</h1>
     <p class="td-lead">${escHtml(data.verdict.reason)}</p>
+    ${note}
   </header>`;
 }
 
@@ -184,18 +189,19 @@ function dayRows(plan, today, next) {
 }
 
 // What was run yesterday, and any planned session that was missed.
-function yesterdayRows(data) {
+function yesterdayRows(data, today) {
   const runs = data.yesterday;
+  const when = dayName(data.plan.yesterday.date, today);  // a cached copy may be older
   if (runs == null) {
     const why = data.activity_source === "none" ? "No activity source connected." : (data.activity_error || "Couldn't load activities.");
-    return sessionRow("Yesterday", why, "", null);
+    return sessionRow(when, why, "", null);
   }
-  const rows = runs.map(r => sessionRow("Yesterday", r.name,
+  const rows = runs.map(r => sessionRow(when, r.name,
     `${r.distance_km} km · ${fmtMinutes(r.duration_min)} h · ${r.elev_gain_m} m↑`, "done"));
   // With no run to show, a completed yoga or strength session gets its own row.
   data.plan.yesterday.sessions.filter(s => s.status === "missed" || (s.status === "done" && !runs.length))
-    .forEach(s => rows.push(sessionRow("Yesterday", s.session, sessionFacts(s), s.status)));
-  return rows.join("") || sessionRow("Yesterday", "No runs recorded.", "", null);
+    .forEach(s => rows.push(sessionRow(when, s.session, sessionFacts(s), s.status)));
+  return rows.join("") || sessionRow(when, "No runs recorded.", "", null);
 }
 
 function weekTable(week) {
@@ -209,43 +215,75 @@ function weekTable(week) {
     }).join("")}</tbody></table></div>`;
 }
 
-async function loadToday(force = false) {
+// Draws whatever there is: cached or fresh data, the skeleton, or the error.
+function paintToday() {
   const body = document.getElementById("today-body");
-  const request = ++todayRequest;
-  if (!body.children.length) body.innerHTML = `<p class="td-note">Loading…</p>`;
-  let data;
-  try {
-    const res = await fetch(`/api/today${force ? "?force=1" : ""}`);
-    data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || res.statusText);
-  } catch (e) {
-    if (request === todayRequest) body.innerHTML = `<p class="td-note">Couldn't load today: ${escHtml(e.message)}</p>`;
-    return;
-  }
-  if (request !== todayRequest) return;  // a newer load is on the way
-
+  // A copy from an earlier day: "today" has moved on since the server said it.
+  const age = todayShown ? daysSince(todayShown.savedAt) : 0;
+  const drawn = JSON.stringify([todayShown && todayShown.data, age, todayFailed,
+    age || todayFailed ? todayShown && todayShown.savedAt : 0]);
+  if (drawn === todayDrawn) return;
+  todayDrawn = drawn;
   todayCharts.forEach(c => c.destroy());
   todayCharts = [];
+  if (!todayShown) {
+    body.innerHTML = todayFailed ? loadError("today", "Couldn't load today.") : TODAY_SKELETON;
+    return;
+  }
 
+  const { data, savedAt } = todayShown;
+  const date = new Date(`${data.today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + age);
+  const today = date.toISOString().slice(0, 10);
   const { recovery, wellness, plan } = data;
   const cards = wellness.has_data
     ? `<div class="td-grid">${TODAY_METRICS.map(([key, label]) =>
         metricCard(key, label, recovery.metrics[key], recovery.min_baseline_nights)).join("")}</div>`
     : (wellness.connected && !wellness.missing.length && !wellness.error
         ? `<p class="td-note">No sleep, HRV or resting HR readings from Garmin yet.</p>` : "");
-  const { next, today } = data;
+  const next = data.next && data.next.date >= today ? data.next : null;
   // Rows for today and tomorrow. A day whose only session is on the hero adds none.
   const rows = dayRows(plan.today, today, next) + dayRows(plan.tomorrow, today, next);
 
   body.innerHTML = `
-    ${todayHeader(data)}
+    ${todayHeader(data, staleLine("today", savedAt, todayFailed))}
     ${wellnessNote(wellness)}${cards}
     ${next ? heroCard(next, today) : ""}
-    <h3>Sessions</h3>${rows}${yesterdayRows(data)}
+    <h3>Sessions</h3>${rows}${yesterdayRows(data, today)}
     <h3>This week</h3>
     ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
     ${weekTable(data.week)}`;
   if (wellness.has_data) TODAY_METRICS.forEach(([key]) => metricChart(key, recovery.metrics[key], recovery.night));
+}
+
+// The last response, at once: no request needed.
+function showCachedToday() {
+  todayShown = todayShown || readCache("today");
+  paintToday();
+  if (todayShown) setRefreshing("btn-refresh-today", true);
+}
+
+async function loadToday(force = false) {
+  const request = ++todayRequest;
+  todayFailed = false;
+  showCachedToday();
+  setRefreshing("btn-refresh-today", true);
+  let data = null;
+  try { data = await fetchJson(`/api/today${force ? "?force=1" : ""}`); } catch (e) { /* shown below */ }
+  if (request !== todayRequest) return;  // a newer load is on the way
+  if (data) todayShown = writeCache("today", data);
+  todayFailed = !data;
+  setRefreshing("btn-refresh-today", false);
+  paintToday();
+}
+
+// Another race: nothing on screen or in flight belongs to it.
+function resetToday() {
+  todayRequest++;
+  todayShown = null;
+  todayFailed = false;
+  setRefreshing("btn-refresh-today", false);
+  paintToday();
 }
 
 document.getElementById("btn-refresh-today").addEventListener("click", () => loadToday(true));

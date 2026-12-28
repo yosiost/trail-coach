@@ -271,7 +271,28 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .sk-chart { height: 220px; margin: 0; }
 .sk-chart-course { height: 280px; }
 .sk-image { height: 220px; margin-bottom: var(--space-3); border-radius: var(--radius-row); }
+.sk-title { height: 32px; width: 75%; margin: var(--space-2) 0; }
+.sk-value { height: 40px; width: 50%; margin: var(--space-2) 0; }
+.sk-graph { height: 64px; margin-top: var(--space-2); }
+.sk-bubble { height: 56px; width: 75%; margin: 0 0 var(--space-2); }
+.sk-mine { height: 36px; width: 55%; align-self: flex-end; }
+.sk-header { padding: var(--space-7) var(--space-2) var(--space-5); }
+.sk-header .sk:first-child, .sk-header .sk:last-child { width: 55%; }
+.sk-hero .sk { background: var(--accent-line); }
+#week-title .sk { display: inline-block; width: 100%; max-width: 220px; vertical-align: middle; }
+#chat-messages > .skel { display: flex; flex-direction: column; flex-shrink: 0; }
+#session-list > .skel { padding: var(--space-3); }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* Cached data: how old it is, and a failed refresh. */
+.stale-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: 12.5px; color: var(--ink-muted); }
+.load-error { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-4); text-align: center; color: var(--ink-muted); font-size: 14px; }
+.refresh-glyph { display: inline-block; }
+.refreshing .refresh-glyph { animation: refresh-spin 1s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refreshing .refresh-glyph { animation: none; opacity: .4; } }
+#plan-body.is-loading > #btn-generate-plan, #plan-body.is-loading > #plan-filter,
+#plan-body.no-data > #btn-generate-plan, #plan-body.no-data > #plan-filter { display: none; }
 .card h2 { font-size: 14px; line-height: 20px; font-weight: 900; margin-bottom: var(--space-2); }
 .section-label { display: block; margin: var(--space-4) var(--space-2) var(--space-2); color: var(--ink-soft); }
 .card .section-label { margin-left: 0; }

@@ -24,7 +24,7 @@ def show(page, panel):
     page.wait_for_load_state("networkidle")
     page.wait_for_function("() => !document.querySelector('.panel.active .is-loading')")
     if panel == "week":
-        page.wait_for_selector("#week-days > *")
+        page.wait_for_selector("#week-days > :not(.skel)")
     if panel == "plan":
         page.wait_for_selector("#plan-weeks > details")
     page.wait_for_timeout(100)  # charts and late layout

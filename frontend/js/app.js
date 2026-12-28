@@ -15,7 +15,7 @@ function switchPanel(target) {
     chatShown = true;
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
-  if (target === "week" && !weekLoaded) populateWeekSelect().then(() => loadWeek());
+  if (target === "week" && !weekLoaded) openWeek();
   if (target === "plan" && !planLoaded) loadPlan();
   if (target === "progress") loadProgress();
   if (target === "course" && !courseLoaded) renderCourse();
@@ -37,13 +37,14 @@ async function reloadForActiveRace() {
   weekLoaded = planLoaded = raceLoaded = profileLoaded = courseLoaded = trailsLoaded = false;
   settingsLoaded = false;
   COURSE_DATA = null; COURSE_STORY = []; RACE_ELEVATION = [];
-  planRows = []; lastWeekData = null;
+  planRows = [];
+  clearCache();
+  resetToday(); resetWeek(); resetPlan();
   ["race", "profile", "course", "trails", "progress"].forEach(p => setLoading(p, true));
 
   // Chat threads are per-race — reload the list and open the newest (or a blank).
-  await loadSessionsList();
-  if (_sessions.length > 0) switchSession(_sessions[0].id);
-  else newChat();
+  resetChat();
+  await startChat(newChat);
 
   await loadGoal().then(syncRaceTargetTime);
 
@@ -111,6 +112,11 @@ let _sessions = [];
 let _currentMessages = [];
 let currentSessionId = null;
 let currentPersona = "coach";
+let sessionsState = "loading";  // until the list arrives: "ok" or "failed"
+let chatRequest = 0;            // bumped by whatever takes over the thread
+let chatLoading = false;        // a thread is on its way: sending would overwrite it
+const SESSIONS_SKELETON = document.getElementById("session-list").innerHTML;
+const THREAD_SKELETON = document.getElementById("chat-messages").innerHTML;
 
 function setPersona(persona) {
   currentPersona = PERSONA_LABELS[persona] ? persona : "coach";
@@ -356,6 +362,14 @@ function formatSessionDate(isoStr) {
 
 function renderSessionList() {
   sessionListEl.innerHTML = "";
+  if (_sessions.length === 0 && sessionsState === "loading") {
+    sessionListEl.innerHTML = SESSIONS_SKELETON;
+    return;
+  }
+  if (_sessions.length === 0 && sessionsState === "failed") {
+    sessionListEl.innerHTML = "";  // the thread says so and has the Retry
+    return;
+  }
   if (_sessions.length === 0) {
     sessionListEl.innerHTML = '<div style="padding:12px;color:var(--ink-muted);font-size:11px">No previous chats</div>';
     return;
@@ -382,24 +396,31 @@ function renderSessionList() {
 }
 
 async function switchSession(id) {
-  try {
-    const res = await fetch(`/api/sessions/${id}`);
-    if (!res.ok) return;
-    const s = await res.json();
-    currentSessionId    = id;
-    _currentMessages    = s.messages || [];
-    setPersona(s.persona || "coach");
+  const request = ++chatRequest;
+  chatLoading = true;
+  messagesEl.innerHTML = THREAD_SKELETON;
+  closeSidebar();
+  let session = null;
+  try { session = await fetchJson(`/api/sessions/${id}`); } catch (e) { /* shown below */ }
+  if (request !== chatRequest) return;
+  chatLoading = false;
+  // On failure no thread is current, so what is typed next starts a new chat.
+  currentSessionId = session ? id : null;
+  _currentMessages = (session && session.messages) || [];
+  if (session) {
+    setPersona(session.persona || "coach");
     messagesEl.innerHTML = "";
     _currentMessages.forEach(m => appendMsg(m.role, m.content));
-    renderSessionList();
-    closeSidebar();
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-  } catch (e) {
-    console.error("switchSession failed:", e);
+  } else {
+    messagesEl.innerHTML = loadError(`session:${id}`, "Couldn't load this chat.");
   }
+  renderSessionList();
+  messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 function newChat() {
+  chatRequest++;
+  chatLoading = false;
   currentSessionId     = null;
   _currentMessages     = [];
   setPersona("coach");
@@ -422,14 +443,42 @@ async function deleteSession(id) {
 }
 
 async function loadSessionsList() {
+  if (!_sessions.length) { sessionsState = "loading"; renderSessionList(); }
   try {
-    const res  = await fetch("/api/sessions");
-    const data = await res.json();
-    _sessions  = Array.isArray(data) ? data : [];
+    const data = await fetchJson("/api/sessions");
+    _sessions = Array.isArray(data) ? data : [];
+    sessionsState = "ok";
   } catch (e) {
-    _sessions = [];
+    sessionsState = "failed";  // a list already on screen stays
   }
   renderSessionList();
+}
+
+function resetChat() {
+  chatRequest++;
+  chatLoading = false;
+  currentSessionId = null;
+  _currentMessages = [];
+  _sessions = [];
+  sessionsState = "loading";
+  messagesEl.innerHTML = THREAD_SKELETON;
+  renderSessionList();
+}
+
+// The list, then the newest thread; `empty` draws the chat when there is none.
+async function startChat(empty) {
+  const request = chatRequest;
+  messagesEl.innerHTML = THREAD_SKELETON;
+  await loadSessionsList();
+  if (request !== chatRequest) return;  // the athlete has started or picked a chat
+  if (sessionsState === "failed") messagesEl.innerHTML = loadError("chat", "Couldn't load your chats.");
+  else if (_sessions.length) await switchSession(_sessions[0].id);
+  else empty();
+}
+
+function greetChat() {
+  messagesEl.innerHTML = "";
+  appendMsg("system", "Trail Coach ready — ask your coach anything.");
 }
 
 // One-time migration: move any existing localStorage sessions to the server.
@@ -468,7 +517,9 @@ btnNewChat.addEventListener("click", newChat);
 
 async function sendMessage() {
   const text = inputEl.value.trim();
-  if (!text || sendBtn.disabled) return;
+  if (!text || sendBtn.disabled || chatLoading) return;
+  chatRequest++;
+  messagesEl.querySelectorAll(".skel, .load-error").forEach(el => el.remove());
   inputEl.value = "";
   inputEl.style.height = "auto";
 
@@ -876,7 +927,7 @@ if (typeof globalThis !== "undefined") globalThis.TrailCoachDictation = _td;
   inputEl.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) discardAndStop(); }, true);
 })();
 
-// Initialise sessions from server (with localStorage migration).
+// Old browser-only chats move to the server; the list is then read again.
 migrateLocalStorage().then(loadSessionsList);
 
 // auto-resize textarea
@@ -890,11 +941,16 @@ let weekLoaded = false;
 let selectedWeekStart = null;
 let detailView = false;
 let lastWeekData = null;
+let weekShown = null;    // {start, data, savedAt} on screen
+let weekFailed = false;  // the last refresh failed
+let weekDrawn = "";
 
 const titleEl    = document.getElementById("week-title");
 const summaryEl  = document.getElementById("week-summary");
 const daysEl     = document.getElementById("week-days");
 const weekSelect = document.getElementById("week-select");
+const WEEK_SKELETON = daysEl.innerHTML;
+const TITLE_SKELETON = titleEl.innerHTML;
 
 const SOURCE_LINKS = {
   garmin: { label: "Garmin", url: id => `https://connect.garmin.com/modern/activity/${id}` },
@@ -1038,11 +1094,11 @@ function plannedActual(rows) {
   </div>`;
 }
 
-function renderWeek(data) {
+function renderWeek(data, note = "") {
   lastWeekData = data;
   const number = String(data.week_num).replace(/^W/i, "");
   titleEl.textContent = data.week_num ? `Week ${number} · ${data.phase}` : "No plan";
-  summaryEl.innerHTML = (data.garmin_error
+  summaryEl.innerHTML = note + (data.garmin_error
     ? `<p class="td-note status-off">${escHtml(data.garmin_error)}</p>` : "") + weekTiles(data);
   const next = data.rows.find(r => r.status === "today");  // one orange card per screen
   daysEl.innerHTML = !data.rows.length ? `<p class="td-note">No sessions planned this week.</p>`
@@ -1055,7 +1111,7 @@ function setDetailView(on) {
   const btn = document.getElementById("btn-toggle-detail");
   btn.classList.toggle("active", on);
   btn.setAttribute("aria-pressed", on);
-  if (lastWeekData) renderWeek(lastWeekData);
+  if (weekShown) paintWeek();
 }
 
 // The nearest planned week before (-1) or after (+1) the selected one.
@@ -1085,32 +1141,60 @@ function currentWeekStart() {
   const today = new Date();
   const day   = today.getDay(); // 0=Sun
   today.setDate(today.getDate() - day);
-  return today.toISOString().slice(0, 10);
+  return today.toLocaleDateString("en-CA");  // the local date, as in localToday()
+}
+
+function fillWeekSelect(weeks) {
+  if (!Array.isArray(weeks)) return;
+  const current = currentWeekStart();
+  weekSelect.innerHTML = "";
+  weeks.forEach(w => {
+    const opt    = document.createElement("option");
+    opt.value    = w.start;
+    const start  = new Date(w.start + "T00:00:00");
+    const end    = new Date(w.end   + "T00:00:00");
+    const fmt    = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    let label    = `${w.week_num} · ${w.phase} (${fmt(start)}–${fmt(end)})`;
+    if (w.start === current) label = "▶ " + label;
+    opt.textContent = label;
+    weekSelect.appendChild(opt);
+  });
+  weekSelect.value = selectedWeekStart || current;
+  syncWeekNav();
 }
 
 async function populateWeekSelect() {
-  try {
-    const res   = await fetch("/api/weeks");
-    const weeks = await res.json();
-    if (!Array.isArray(weeks)) return;
-    const current = currentWeekStart();
-    weekSelect.innerHTML = "";
-    weeks.forEach(w => {
-      const opt    = document.createElement("option");
-      opt.value    = w.start;
-      const start  = new Date(w.start + "T00:00:00");
-      const end    = new Date(w.end   + "T00:00:00");
-      const fmt    = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      let label    = `${w.week_num} · ${w.phase} (${fmt(start)}–${fmt(end)})`;
-      if (w.start === current) label = "▶ " + label;
-      opt.textContent = label;
-      weekSelect.appendChild(opt);
-    });
-    weekSelect.value = current;
-    selectedWeekStart = current;
-  } catch (e) {
-    console.error("Failed to load weeks", e);
+  try { fillWeekSelect(writeCache("weeks", await fetchJson("/api/weeks")).data); }
+  catch (e) { /* the cached list, if any, stays */ }
+}
+
+// The week list and the week don't wait for each other.
+function openWeek() {
+  selectedWeekStart = currentWeekStart();
+  const cached = readCache("weeks");
+  if (cached) fillWeekSelect(cached.data);
+  populateWeekSelect();
+  loadWeek();
+}
+
+function paintWeek() {
+  const age = weekShown ? daysSince(weekShown.savedAt) : 0;
+  const drawn = JSON.stringify([weekShown && [weekShown.start, weekShown.data], age, weekFailed, detailView,
+    age || weekFailed ? weekShown && weekShown.savedAt : 0]);
+  if (drawn === weekDrawn) return;
+  weekDrawn = drawn;
+  if (!weekShown) {
+    lastWeekData = null;
+    titleEl.innerHTML = weekFailed ? "Week" : TITLE_SKELETON;
+    summaryEl.innerHTML = "";
+    daysEl.innerHTML = weekFailed ? loadError("week", "Couldn't load this week.") : WEEK_SKELETON;
+    return;
   }
+  const { data, savedAt } = weekShown;
+  const today = localToday();
+  // A cached "today" that has passed is just a planned day.
+  const rows = data.rows.map(r => r.status === "today" && r.date !== today ? { ...r, status: "" } : r);
+  renderWeek({ ...data, rows }, staleLine("week", savedAt, weekFailed));
 }
 
 let weekRequest = 0;
@@ -1120,26 +1204,41 @@ async function loadWeek(start = selectedWeekStart, force = false) {
   selectedWeekStart = start;
   const request = ++weekRequest;
   syncWeekNav();
-  titleEl.textContent = "Loading…";
-  summaryEl.innerHTML = "";
-  daysEl.innerHTML = "";
-  try {
-    const url  = `/api/week?start=${start}${force ? "&force=1" : ""}`;
-    const res  = await fetch(url);
-    const data = await res.json();
-    if (request !== weekRequest) return;  // another week was picked meanwhile
-    if (data.error) { titleEl.textContent = `Error: ${data.error}`; return; }
-    renderWeek(data);
-    weekLoaded = true;
-  } catch (e) {
-    if (request === weekRequest) titleEl.textContent = `Error: ${e.message}`;
+  if (!weekShown || weekShown.start !== start) {
+    const cached = readCache(`week.${start}`);
+    weekShown = cached && { start, ...cached };
   }
+  weekFailed = false;
+  paintWeek();
+  setRefreshing("btn-refresh-week", true);
+  let data = null;
+  try { data = await fetchJson(`/api/week?start=${start}${force ? "&force=1" : ""}`); } catch (e) { /* shown below */ }
+  if (request !== weekRequest) return;  // another week was picked meanwhile
+  if (data) {
+    weekShown = { start, ...writeCache(`week.${start}`, data) };
+    weekLoaded = true;
+  }
+  weekFailed = !data;
+  setRefreshing("btn-refresh-week", false);
+  paintWeek();
+}
+
+function resetWeek() {
+  weekRequest++;
+  weekShown = selectedWeekStart = null;
+  weekFailed = false;
+  weekSelect.innerHTML = "";
+  setRefreshing("btn-refresh-week", false);
+  paintWeek();
 }
 
 weekSelect.addEventListener("change", () => loadWeek(weekSelect.value));
 document.getElementById("btn-prev-week").addEventListener("click", () => goToAdjacentWeek(-1));
 document.getElementById("btn-next-week").addEventListener("click", () => goToAdjacentWeek(1));
-document.getElementById("btn-refresh-week").addEventListener("click", () => loadWeek(selectedWeekStart, true));
+document.getElementById("btn-refresh-week").addEventListener("click", () => {
+  if (!weekSelect.options.length) populateWeekSelect();
+  loadWeek(selectedWeekStart || currentWeekStart(), true);
+});
 document.getElementById("btn-toggle-detail").addEventListener("click", () => setDetailView(!detailView));
 
 // ── Full Plan panel ──────────────────────────────────────────────
@@ -1148,6 +1247,9 @@ let planRows = [];
 const planWeeksEl  = document.getElementById("plan-weeks");
 const planPhasesEl = document.getElementById("plan-phases");
 const planFilter   = document.getElementById("plan-filter");
+const planBody     = document.getElementById("plan-body");
+const PLAN_SKELETON = planWeeksEl.innerHTML;
+let planRequest = 0;
 
 const shortDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const dateSpan = (a, b) => a === b ? shortDate(a) : `${shortDate(a)} – ${shortDate(b)}`;
@@ -1228,26 +1330,62 @@ function planMessage(html) {
   planWeeksEl.innerHTML = `<p class="td-note">${html}</p>`;
 }
 
-async function loadPlan() {
-  planMessage("Loading…");
-  try {
-    const res = await fetch("/api/plan");
-    const data = await res.json();
-    if (data.error) { planMessage(`Error: ${escHtml(data.error)}`); return; }
-    planRows = data;
-    const range = document.getElementById("plan-range");
-    range.textContent = planRows.length ? dateSpan(planRows[0].date, planRows[planRows.length - 1].date) : "";
-    if (!planRows.length) {
-      planMessage("No training plan yet. Tap <strong>Generate plan</strong> to have the coach build one from your goal race, or upload a CSV.");
-    } else {
-      renderPhases(planWeeks(planRows));
-      renderPlan();
-    }
-    planLoaded = true;
-  } catch (e) {
-    planMessage(`Error: ${escHtml(e.message)}`);
-  }
+// "is-loading" and "no-data" hide the controls that have nothing to act on.
+function setPlanState(loading, noData) {
+  planBody.classList.toggle("is-loading", loading);
+  planBody.classList.toggle("no-data", noData);
 }
+
+async function loadPlan() {
+  const request = ++planRequest;
+  const shown = planBody.querySelector(".pl-week") !== null;  // keep it while refreshing
+  planBody.querySelector(".stale-line")?.remove();
+  if (!shown) {
+    setPlanState(true, true);
+    planPhasesEl.innerHTML = "";
+    planWeeksEl.innerHTML = PLAN_SKELETON;
+  }
+  let data = null;
+  try { data = await fetchJson("/api/plan"); } catch (e) { /* shown below */ }
+  if (request !== planRequest) return;
+  if (!data) {
+    setPlanState(false, !shown);
+    if (shown) planPhasesEl.insertAdjacentHTML("beforebegin", staleLine("plan", Date.now(), true));
+    else planWeeksEl.innerHTML = loadError("plan", "Couldn't load your plan.");
+    return;
+  }
+  setPlanState(false, false);
+  planRows = data;
+  const range = document.getElementById("plan-range");
+  range.textContent = planRows.length ? dateSpan(planRows[0].date, planRows[planRows.length - 1].date) : "";
+  if (!planRows.length) {
+    planMessage("No training plan yet. Tap <strong>Generate plan</strong> to have the coach build one from your goal race, or upload a CSV.");
+  } else {
+    renderPhases(planWeeks(planRows));
+    renderPlan();
+  }
+  planLoaded = true;
+}
+
+function resetPlan() {
+  planRequest++;
+  setPlanState(true, true);
+  document.getElementById("plan-range").textContent = "";
+  planPhasesEl.innerHTML = "";
+  planWeeksEl.innerHTML = PLAN_SKELETON;
+}
+
+// Retry buttons on every screen that can fail to load.
+document.addEventListener("click", e => {
+  const button = e.target.closest("[data-retry]");
+  if (!button) return;
+  const what = button.dataset.retry;
+  if (what === "today") loadToday();
+  if (what === "week") { if (!weekSelect.options.length) populateWeekSelect(); loadWeek(selectedWeekStart || currentWeekStart()); }
+  if (what === "plan") loadPlan();
+  if (what === "chat") startChat(greetChat);
+  if (what.startsWith("session:")) switchSession(what.slice("session:".length));
+});
 
 const btnGeneratePlan = document.getElementById("btn-generate-plan");
 if (btnGeneratePlan) btnGeneratePlan.addEventListener("click", async () => {
@@ -1491,24 +1629,21 @@ goalForm.addEventListener("submit", async (e) => {
 
 // Start the app once the DOM is ready
 document.addEventListener("DOMContentLoaded", async () => {
+  showCachedToday();  // before any request, so the screen is not waiting on one
+
   // First-run gate: an unconfigured instance shows the onboarding wizard instead
   // of the (empty) app. If the check fails, fall through to the app as normal.
   try {
     const st = await (await fetch("/api/config/status")).json();
     if (st && st.onboarded === false && typeof renderOnboarding === "function") {
+      clearCache();
       renderOnboarding();
       return;
     }
   } catch (e) { /* status unavailable — load the app normally */ }
 
-  await loadSessionsList();
-  if (_sessions.length > 0) {
-    switchSession(_sessions[0].id);
-  } else {
-    appendMsg("system", "Trail Coach ready — ask your coach anything.");
-  }
-
   loadToday();
+  startChat(greetChat);
   loadGoal().then(syncRaceTargetTime);
   if (typeof loadRaces === "function") loadRaces();
 
