@@ -81,24 +81,24 @@ def _night_note(names: list[str]) -> str:
 
 
 def verdict(metrics: dict, plan: dict) -> dict:
-    """The Today headline, one reason and an optional note, from fixed rules (no
-    model call). A rest day wins, then the worst multi-night trend; a metric with
-    no trend yet counts last night. A bad night on a normal trend is only the
-    note. Better than normal counts as normal."""
-    def answer(headline, reason, note=None):
-        return {"headline": headline, "reason": reason, "note": note}
+    """The Today headline, and one reason, from fixed rules (no model
+    call). A rest day wins, then the worst multi-night trend; a metric with no
+    trend yet counts last night. A bad night on a normal trend only changes the
+    reason. Better than normal counts as normal."""
+    def answer(headline, reason):
+        return {"headline": headline, "reason": reason}
 
     if plan["has_plan"] and not plan["sessions"]:
         return answer("Rest day.", "Your plan has no session today.")
-    rated = {name: m["average_rating"] or m["night_rating"] for name, m in metrics.items()
-             if m["average_rating"] or m["night_rating"]}
+    rated = {name: m["trend_rating"] or m["night_rating"] for name, m in metrics.items()
+             if m["trend_rating"] or m["night_rating"]}
     for level, headline, words in (("off", "Rest or go very easy.", "off"),
                                    ("watch", "Take it easy.", "worth watching")):
         names = [name for name, r in rated.items() if r == level]
         if not names:
             continue
-        trend = [n for n in names if metrics[n]["average_rating"]]
-        night = [_METRIC_NAMES[n] for n in names if not metrics[n]["average_rating"]]
+        trend = [n for n in names if metrics[n]["trend_rating"]]
+        night = [_METRIC_NAMES[n] for n in names if not metrics[n]["trend_rating"]]
         reasons = [_trend_reason(trend)] if trend else []
         if night:
             verb = "is" if len(night) == 1 else "are"
@@ -108,7 +108,7 @@ def verdict(metrics: dict, plan: dict) -> dict:
         return answer("No recovery read.", "There is no recovery rating for today yet.")
     bad_night = [n for n, m in metrics.items() if m["night_rating"] in ("watch", "off")]
     if bad_night:
-        return answer("Good to go.", "Your recovery trend is normal.", _night_note(bad_night))
+        return answer("Good to go.", _night_note(bad_night))
     return answer("Good to go.", "Nothing in your recovery is worse than normal.")
 
 

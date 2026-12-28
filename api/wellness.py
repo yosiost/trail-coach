@@ -169,6 +169,15 @@ def _average(values: list[float], log_scale: bool) -> float | None:
     return (statistics.geometric_mean if log_scale else statistics.fmean)(values)
 
 
+def _median(values: list[float], log_scale: bool) -> float | None:
+    """The typical recent night. One night, however extreme, barely moves it."""
+    if log_scale:
+        values = [v for v in values if v > 0]
+    if len(values) < MIN_RECENT_NIGHTS:
+        return None
+    return statistics.median(values)
+
+
 def recovery_view(rows: list[dict], today: date) -> dict:
     """Last night (strictly `today`) and the average of the RECENT_NIGHTS ending
     with it, each against the older nights of the last HISTORY_NIGHTS."""
@@ -189,7 +198,8 @@ def recovery_view(rows: list[dict], today: date) -> dict:
         worse, log = rule["higher_is_worse"], rule["log"]
         baseline = [v for d, v in sorted(nights.items()) if d < recent_since]
         value = nights.get(night)
-        average = _average([v for d, v in nights.items() if d >= recent_since], log)
+        recent = [v for d, v in nights.items() if d >= recent_since]
+        average = _average(recent, log)
         night_rating = rating(value, baseline, worse, log)
         average_rating = rating(average, baseline, worse, log)
         ratings = [r for r in (night_rating, average_rating) if r]
@@ -206,6 +216,7 @@ def recovery_view(rows: list[dict], today: date) -> dict:
             "average": None if average is None else round(average, 1),
             "average_rating": average_rating,
             "night_rating": night_rating,
+            "trend_rating": rating(_median(recent, log), baseline, worse, log),
             "baseline_nights": len(baseline),
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }

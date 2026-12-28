@@ -364,6 +364,31 @@ def test_hrv_status_without_a_value_gives_no_light():
     assert m["value"] is None and m["rating"] is None and m["status"] == "BALANCED"
 
 
+SLEEP = [7 * 3600, 8 * 3600] * 11
+
+
+@pytest.mark.parametrize("metric,older,usual,extreme", [
+    ("sleep_duration", SLEEP, 7.5 * 3600, 3 * 3600),
+    ("resting_hr", BASE, 52, 70),
+    ("hrv_rmssd", [55.0, 65.0] * 11, 60.0, 25.0),
+])
+@pytest.mark.parametrize("nights_ago", [0, 6])
+def test_one_extreme_night_does_not_move_the_trend(metric, older, usual, extreme, nights_ago):
+    recent = [usual] * 7
+    recent[-1 - nights_ago] = extreme
+    m = _view(metric, recent, older)
+    assert m["average_rating"] != "normal"  # the average alone would be moved
+    assert m["trend_rating"] == "normal"
+    got = today_view.verdict({metric: m}, SESSION)
+    assert got["headline"] == "Good to go."
+    assert ("One night isn't a trend." in got["reason"]) == (nights_ago == 0)
+
+
+def test_several_bad_nights_move_the_trend():
+    m = _view("resting_hr", [52] * 3 + [66] * 4)
+    assert m["trend_rating"] == "off"
+
+
 # ── Verdict, statuses and the next session ──────────────────────────────────
 
 def _metrics(night=None, trend=True, **ratings):
@@ -373,7 +398,7 @@ def _metrics(night=None, trend=True, **ratings):
     out = {}
     for n in names:
         value = ratings.get(n, "normal")
-        out[n] = {"average_rating": value if trend else None,
+        out[n] = {"trend_rating": value if trend else None,
                   "night_rating": (night or {}).get(n, value)}
     return out
 
@@ -400,36 +425,36 @@ def test_verdict_reason_names_the_metrics():
 def test_trend_off_wins_over_a_normal_night():
     night = {"resting_hr": "normal"}
     got = today_view.verdict(_metrics(night=night, resting_hr="off"), SESSION)
-    assert got == {"headline": "Rest or go very easy.", "note": None,
+    assert got == {"headline": "Rest or go very easy.",
                    "reason": "Your resting HR has been above your normal for several days."}
 
 
 @pytest.mark.parametrize("level", ["watch", "off"])
 def test_one_bad_night_on_a_normal_trend_is_only_a_note(level):
     got = today_view.verdict(_metrics(night={"hrv_rmssd": level}), SESSION)
-    assert got == {"headline": "Good to go.", "reason": "Your recovery trend is normal.",
-                   "note": "Last night's HRV was low. One night isn't a trend."}
+    assert got == {"headline": "Good to go.",
+                   "reason": "Last night's HRV was low. One night isn't a trend."}
 
 
 def test_night_note_names_every_bad_metric():
     night = {"sleep_duration": "off", "resting_hr": "watch"}
-    assert today_view.verdict(_metrics(night=night), SESSION)["note"] == (
+    assert today_view.verdict(_metrics(night=night), SESSION)["reason"] == (
         "Last night's sleep duration was short and resting HR was high. One night isn't a trend.")
 
 
-def test_no_note_beside_a_bad_trend():
+def test_no_night_note_beside_a_bad_trend():
     got = today_view.verdict(_metrics(night={"hrv_rmssd": "off"}, resting_hr="watch"), SESSION)
-    assert got["headline"] == "Take it easy." and got["note"] is None
+    assert got["headline"] == "Take it easy." and "Last night" not in got["reason"]
 
 
 def test_normal_trend_and_night():
     assert today_view.verdict(_metrics(), SESSION) == {
-        "headline": "Good to go.", "reason": "Nothing in your recovery is worse than normal.", "note": None}
+        "headline": "Good to go.", "reason": "Nothing in your recovery is worse than normal."}
 
 
 def test_without_a_trend_last_night_decides():
     got = today_view.verdict(_metrics(trend=False, resting_hr="watch"), SESSION)
-    assert got == {"headline": "Take it easy.", "reason": "Your resting HR is worth watching.", "note": None}
+    assert got == {"headline": "Take it easy.", "reason": "Your resting HR is worth watching."}
 
 
 def test_rest_day_wins_and_no_plan_is_not_a_rest_day():
@@ -437,11 +462,11 @@ def test_rest_day_wins_and_no_plan_is_not_a_rest_day():
     assert today_view.verdict(off, {"has_plan": True, "sessions": []})["headline"] == "Rest day."
     assert today_view.verdict(off, {"has_plan": False, "sessions": []})["headline"] == "Rest or go very easy."
     night = _metrics(night={"hrv_rmssd": "off"})
-    assert today_view.verdict(night, {"has_plan": True, "sessions": []})["note"] is None
+    assert today_view.verdict(night, {"has_plan": True, "sessions": []})["reason"] == "Your plan has no session today."
 
 
 def test_no_ratings_is_not_good_to_go():
-    nothing = {n: {"average_rating": None, "night_rating": None} for n in _metrics()}
+    nothing = {n: {"trend_rating": None, "night_rating": None} for n in _metrics()}
     assert today_view.verdict(nothing, SESSION)["headline"] == "No recovery read."
 
 

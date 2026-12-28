@@ -147,7 +147,6 @@ function todayHeader(data) {
     <p class="td-eyebrow">${fmtDay(data.today)}${goal ? ` · <span dir="auto">${escHtml(goal)}</span>` : ""}</p>
     <h1>${escHtml(data.verdict.headline)}</h1>
     <p class="td-lead">${escHtml(data.verdict.reason)}</p>
-    ${data.verdict.note ? `<p class="td-note">${escHtml(data.verdict.note)}</p>` : ""}
   </header>`;
 }
 

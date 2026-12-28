@@ -18,7 +18,7 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 - **C8** Loads with real data: verdict, recovery metrics with their graphs, today's and tomorrow's sessions, this week's totals.
 - **C9** "Today" is the athlete's local date (timezone setting), not the server's (#33). `[auto]` `tests/test_checks.py::test_c9_today_is_the_athletes_local_date`
 
-- **C22** The Today headline follows the multi-night trend; a single bad night only adds a note. `[auto]` `tests/test_today.py::test_one_bad_night_on_a_normal_trend_is_only_a_note`, `::test_trend_off_wins_over_a_normal_night`
+- **C22** The Today headline follows the multi-night trend; a single bad night only adds a note. `[auto]` `tests/test_today.py::test_one_bad_night_on_a_normal_trend_is_only_a_note`, `::test_trend_off_wins_over_a_normal_night`, `::test_one_extreme_night_does_not_move_the_trend`
 
 ## Week
 - **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
