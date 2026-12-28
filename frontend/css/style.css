@@ -285,7 +285,18 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* Cached data: how old it is, and a failed refresh. */
-.stale-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: 12.5px; color: var(--ink-muted); }
+/* Floats over the content, so it moves nothing when it comes or goes. */
+.stale-line {
+  position: fixed; z-index: 98; left: var(--space-4); right: var(--space-4); bottom: var(--space-4);
+  width: fit-content; max-width: calc(100% - 2 * var(--space-4)); margin: 0 auto;
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-min);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: var(--radius-pill);
+  font-size: 12.5px; color: var(--ink-muted);
+}
+.stale-line:not(:has(button)) { padding-right: var(--space-4); }
+/* Room to scroll the last card clear of it. */
+#panel-today:has(.stale-line), #panel-week:has(.stale-line), #panel-plan:has(.stale-line) { padding-bottom: calc(var(--touch-min) + var(--space-6)); }
 .load-error { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-4); text-align: center; color: var(--ink-muted); font-size: 14px; }
 .refresh-glyph { display: inline-block; }
 .refreshing .refresh-glyph { animation: refresh-spin 1s linear infinite; }
@@ -653,6 +664,8 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
   /* Scrolling areas run under the bar and can be scrolled clear of it. */
   #panel-today, #panel-more, #panel-race, #panel-trails, #panel-profile, #panel-course,
   #panel-progress, #panel-settings, #panel-week, #panel-plan { padding-bottom: var(--bar-clear); }
+  .stale-line { z-index: 101; bottom: calc(var(--tabbar-h) + var(--space-4) + var(--space-2) + var(--safe-bot)); }
+  #panel-today:has(.stale-line), #panel-week:has(.stale-line), #panel-plan:has(.stale-line) { padding-bottom: calc(var(--bar-clear) + var(--touch-min)); }
 
   #chat-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0;

@@ -139,7 +139,7 @@ function sessionFacts(s) {
   ].filter(Boolean).join(" · ");
 }
 
-function todayHeader(data, note) {
+function todayHeader(data) {
   const goal = data.goal
     ? `${data.goal.name} · ${new Date(`${data.goal.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}`
     : "";
@@ -147,7 +147,6 @@ function todayHeader(data, note) {
     <p class="td-eyebrow">${fmtDay(data.today)}${goal ? ` · <span dir="auto">${escHtml(goal)}</span>` : ""}</p>
     <h1>${escHtml(data.verdict.headline)}</h1>
     <p class="td-lead">${escHtml(data.verdict.reason)}</p>
-    ${note}
   </header>`;
 }
 
@@ -215,6 +214,12 @@ function weekTable(week) {
     }).join("")}</tbody></table></div>`;
 }
 
+// Which week a date is in, counted from `start`, the first day of any week.
+function weekOf(iso, start) {
+  const day = d => Date.parse(`${d}T00:00:00Z`) / 86400000;
+  return Math.floor((day(iso) - day(start)) / 7);
+}
+
 // Draws whatever there is: cached or fresh data, the skeleton, or the error.
 function paintToday() {
   const body = document.getElementById("today-body");
@@ -246,13 +251,13 @@ function paintToday() {
   const rows = dayRows(plan.today, today, next) + dayRows(plan.tomorrow, today, next);
 
   body.innerHTML = `
-    ${todayHeader(data, staleLine("today", savedAt, todayFailed))}
+    ${todayHeader(data)}${staleLine("today", savedAt, todayFailed)}
     ${wellnessNote(wellness)}${cards}
     ${next ? heroCard(next, today) : ""}
     <h3>Sessions</h3>${rows}${yesterdayRows(data, today)}
-    <h3>This week</h3>
+    ${weekOf(today, data.week.start) === weekOf(data.today, data.week.start) ? `<h3>This week</h3>
     ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
-    ${weekTable(data.week)}`;
+    ${weekTable(data.week)}` : ""}`;
   if (wellness.has_data) TODAY_METRICS.forEach(([key]) => metricChart(key, recovery.metrics[key], recovery.night));
 }
 

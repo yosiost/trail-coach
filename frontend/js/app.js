@@ -446,7 +446,10 @@ async function loadSessionsList() {
   if (!_sessions.length) { sessionsState = "loading"; renderSessionList(); }
   try {
     const data = await fetchJson("/api/sessions");
-    _sessions = Array.isArray(data) ? data : [];
+    const listed = Array.isArray(data) ? data : [];
+    // A chat started while the list was on its way may not be in it yet.
+    const current = _sessions.find(s => s.id === currentSessionId);
+    _sessions = current && !listed.some(s => s.id === current.id) ? [current, ...listed] : listed;
     sessionsState = "ok";
   } catch (e) {
     sessionsState = "failed";  // a list already on screen stays

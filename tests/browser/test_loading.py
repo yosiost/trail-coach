@@ -60,6 +60,13 @@ def test_an_earlier_days_copy_says_so_and_is_not_called_today(open_app):
     labels = [t.lower() for t in page.locator("#today-body .td-label").all_inner_texts()]
     assert not any(t.startswith("next · today") for t in labels), labels
     assert any("yesterday" in t for t in labels), labels
+    assert page.locator("#today-body .td-week").count() == 1  # Thursday: the same week
+    # Sunday starts a week: last week's totals are not "This week".
+    page.clock.set_fixed_time(NOON + timedelta(days=4))
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector(".stale-line")
+    assert page.locator("#today-body .td-week").count() == 0
+    assert "this week" not in page.locator("#today-body").inner_text().lower()
     # A new week has no copy of its own: the skeleton, not last week's table.
     page.clock.set_fixed_time(NOON + timedelta(days=7))
     show(page, "week")
@@ -130,9 +137,33 @@ def test_c7_a_failed_refresh_keeps_the_cached_data(open_app, panel):
     assert line.get_by_role("button", name="Retry").is_visible()
     assert page.locator(f"#panel-{panel} .td-card").count() > 0
     assert page.locator(f"#panel-{panel} .refreshing").count() == 0
+    # It floats: nothing moves when it goes, and the last card can scroll clear of it.
+    top = "p => document.querySelector(`#panel-${p} .td-card`).getBoundingClientRect().top"
+    with_line = page.evaluate(top, panel)
+    page.evaluate("p => document.querySelector(`#panel-${p} .stale-line`).style.display = 'none'", panel)
+    assert page.evaluate(top, panel) == with_line
+    page.evaluate("p => document.querySelector(`#panel-${p} .stale-line`).style.display = ''", panel)
+    page.evaluate("p => document.getElementById(`panel-${p}`).scrollTo(0, 1e6)", panel)
+    last = page.locator(f"#panel-{panel} {'.td-card' if panel == 'today' else '.wk-row'}").last
+    assert last.bounding_box()["y"] + last.bounding_box()["height"] <= line.bounding_box()["y"]
     page.unroute(APIS[panel])
     line.get_by_role("button", name="Retry").click()
     line.wait_for(state="detached")
+
+
+def test_a_chat_started_while_the_list_loads_stays_in_it(open_app):
+    page, _ = open_app(390)
+    held = []
+    page.route(APIS["chat"], held.append)
+    page.route("**/api/chat*", hang)
+    page.reload(wait_until="domcontentloaded")
+    show(page, "chat")
+    page.fill("#chat-input", "Long run tomorrow?")
+    page.click("#chat-send")
+    page.wait_for_function("() => _sessions.length === 1")
+    held[0].fulfill(json=[])
+    page.wait_for_function("() => sessionsState === 'ok'")
+    assert page.evaluate("_sessions.map(s => s.id === currentSessionId)") == [True]
 
 
 def test_the_app_works_when_storage_does_not(open_app):
