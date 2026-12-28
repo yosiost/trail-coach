@@ -189,9 +189,17 @@ def recovery_view(rows: list[dict], today: date) -> dict:
         worse, log = rule["higher_is_worse"], rule["log"]
         baseline = [v for d, v in sorted(nights.items()) if d < recent_since]
         value = nights.get(night)
-        average = _average([v for d, v in nights.items() if d >= recent_since], log)
-        ratings = [r for r in (rating(value, baseline, worse, log),
-                               rating(average, baseline, worse, log)) if r]
+        recent = [v for d, v in nights.items() if d >= recent_since]
+        average = _average(recent, log)
+        night_rating = rating(value, baseline, worse, log)
+        average_rating = rating(average, baseline, worse, log)
+        # The headline's trend: the average, ignored unless two or more recent
+        # nights are bad, so that one night, however extreme, is not a trend.
+        bad_nights = sum(rating(v, baseline, worse, log) in ("watch", "off") for v in recent)
+        trend_rating = average_rating
+        if average_rating and bad_nights < 2:
+            trend_rating = "normal"
+        ratings = [r for r in (night_rating, average_rating) if r]
         overall = max(ratings, key=_SEVERITY.index, default=None)
         label = overall
         if overall == "normal":
@@ -203,7 +211,9 @@ def recovery_view(rows: list[dict], today: date) -> dict:
             "rating": overall,
             "label": label,
             "average": None if average is None else round(average, 1),
-            "average_rating": rating(average, baseline, worse, log),
+            "average_rating": average_rating,
+            "night_rating": night_rating,
+            "trend_rating": trend_rating,
             "baseline_nights": len(baseline),
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }
