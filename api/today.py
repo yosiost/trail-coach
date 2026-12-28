@@ -14,6 +14,9 @@ AVERAGE_WEEKS = 4
 LOOKAHEAD_DAYS = 14
 _METRIC_NAMES = {"sleep_duration": "sleep duration", "sleep_score": "sleep score",
                  "hrv_rmssd": "HRV", "resting_hr": "resting HR"}
+# How a worse-than-normal metric reads: (over several days, last night alone).
+_WORSE_WORDS = {"sleep_duration": ("below", "short"), "sleep_score": ("below", "low"),
+                "hrv_rmssd": ("below", "low"), "resting_hr": ("above", "high")}
 
 
 def _num(value) -> float | None:
@@ -55,23 +58,58 @@ def run_done(plan: dict, activities: list[dict]) -> bool:
     return False
 
 
+def _listed(items: list[str]) -> str:
+    return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
+
+
+def _trend_reason(names: list[str]) -> str:
+    """"Your HRV has been below your normal and resting HR above your normal ..."."""
+    by_side: dict[str, list[str]] = {}
+    for name in names:
+        by_side.setdefault(_WORSE_WORDS[name][0], []).append(name)
+    parts = []
+    for side, group in by_side.items():
+        listed = _listed([_METRIC_NAMES[n] for n in group])
+        verb = "" if parts else ("has been " if len(group) == 1 else "have been ")
+        parts.append(f"{listed} {verb}{side} your normal")
+    return f"Your {' and '.join(parts)} for several days."
+
+
+def _night_note(names: list[str]) -> str:
+    parts = [f"{_METRIC_NAMES[n]} was {_WORSE_WORDS[n][1]}" for n in names]
+    return f"Last night's {_listed(parts)}. One night isn't a trend."
+
+
 def verdict(metrics: dict, plan: dict) -> dict:
-    """The Today headline and one reason, from fixed rules (no model call).
-    A rest day wins, then the worst rating. Better than normal counts as normal."""
+    """The Today headline, one reason and an optional note, from fixed rules (no
+    model call). A rest day wins, then the worst multi-night trend; a metric with
+    no trend yet counts last night. A bad night on a normal trend is only the
+    note. Better than normal counts as normal."""
+    def answer(headline, reason, note=None):
+        return {"headline": headline, "reason": reason, "note": note}
+
     if plan["has_plan"] and not plan["sessions"]:
-        return {"headline": "Rest day.", "reason": "Your plan has no session today."}
-    rated = {name: m["rating"] for name, m in metrics.items() if m["rating"]}
+        return answer("Rest day.", "Your plan has no session today.")
+    rated = {name: m["average_rating"] or m["night_rating"] for name, m in metrics.items()
+             if m["average_rating"] or m["night_rating"]}
     for level, headline, words in (("off", "Rest or go very easy.", "off"),
                                    ("watch", "Take it easy.", "worth watching")):
-        names = [_METRIC_NAMES[name] for name, r in rated.items() if r == level]
-        if names:
-            listed = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
-            verb = "is" if len(names) == 1 else "are"
-            return {"headline": headline,
-                    "reason": f"Your {listed} {verb} {words}."}
+        names = [name for name, r in rated.items() if r == level]
+        if not names:
+            continue
+        trend = [n for n in names if metrics[n]["average_rating"]]
+        night = [_METRIC_NAMES[n] for n in names if not metrics[n]["average_rating"]]
+        reasons = [_trend_reason(trend)] if trend else []
+        if night:
+            verb = "is" if len(night) == 1 else "are"
+            reasons.append(f"Your {_listed(night)} {verb} {words}.")
+        return answer(headline, " ".join(reasons))
     if not rated:
-        return {"headline": "No recovery read.", "reason": "There is no recovery rating for today yet."}
-    return {"headline": "Good to go.", "reason": "Nothing in your recovery is worse than normal."}
+        return answer("No recovery read.", "There is no recovery rating for today yet.")
+    bad_night = [n for n, m in metrics.items() if m["night_rating"] in ("watch", "off")]
+    if bad_night:
+        return answer("Good to go.", "Your recovery trend is normal.", _night_note(bad_night))
+    return answer("Good to go.", "Nothing in your recovery is worse than normal.")
 
 
 def with_status(plan: dict, activities: list[dict] | None, past: bool = False) -> dict:
