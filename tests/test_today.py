@@ -384,9 +384,13 @@ def test_one_extreme_night_does_not_move_the_trend(metric, older, usual, extreme
     assert ("One night isn't a trend." in got["reason"]) == (nights_ago == 0)
 
 
-def test_several_bad_nights_move_the_trend():
-    m = _view("resting_hr", [52] * 3 + [66] * 4)
-    assert m["trend_rating"] == "off"
+@pytest.mark.parametrize("metric,older,usual,bad", [
+    ("sleep_duration", SLEEP, 7.5 * 3600, 3 * 3600),
+    ("resting_hr", BASE, 52, 70),
+    ("hrv_rmssd", [55.0, 65.0] * 11, 60.0, 25.0),
+])
+def test_three_bad_nights_move_the_trend(metric, older, usual, bad):
+    assert _view(metric, [usual] * 4 + [bad] * 3, older)["trend_rating"] == "off"
 
 
 # ── Verdict, statuses and the next session ──────────────────────────────────

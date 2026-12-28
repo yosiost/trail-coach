@@ -169,13 +169,15 @@ def _average(values: list[float], log_scale: bool) -> float | None:
     return (statistics.geometric_mean if log_scale else statistics.fmean)(values)
 
 
-def _median(values: list[float], log_scale: bool) -> float | None:
-    """The typical recent night. One night, however extreme, barely moves it."""
+def _trend(values: list[float], higher_is_worse: bool, log_scale: bool) -> float | None:
+    """Average of the recent nights without the single worst one, so that one
+    night, however extreme, is not a trend."""
     if log_scale:
         values = [v for v in values if v > 0]
     if len(values) < MIN_RECENT_NIGHTS:
         return None
-    return statistics.median(values)
+    rest = sorted(values, reverse=higher_is_worse)[1:]
+    return (statistics.geometric_mean if log_scale else statistics.fmean)(rest)
 
 
 def recovery_view(rows: list[dict], today: date) -> dict:
@@ -216,7 +218,7 @@ def recovery_view(rows: list[dict], today: date) -> dict:
             "average": None if average is None else round(average, 1),
             "average_rating": average_rating,
             "night_rating": night_rating,
-            "trend_rating": rating(_median(recent, log), baseline, worse, log),
+            "trend_rating": rating(_trend(recent, worse, log), baseline, worse, log),
             "baseline_nights": len(baseline),
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }
