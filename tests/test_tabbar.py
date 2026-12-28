@@ -14,6 +14,16 @@ def test_tabbar_has_its_own_fill_border_and_fade():
     assert "linear-gradient(to bottom, transparent, var(--ground))" in fade
 
 
+def test_tabbar_is_frosted_only_where_blur_is_supported():
+    phone = (CSS / "style.css").read_text().split("/* ── Mobile ── */")[1]
+    before, frosted = phone.split("@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {")
+    assert "backdrop-filter:" not in before  # the fallback stays opaque
+    frosted = frosted.split("#logo")[0]
+    assert "color-mix(in srgb, var(--tabbar-bg) 78%, transparent)" in frosted
+    assert "-webkit-backdrop-filter: blur(24px) saturate(1.6);" in frosted
+    assert "  backdrop-filter: blur(24px) saturate(1.6);" in frosted
+
+
 def test_content_can_scroll_clear_of_the_bar():
     css = (CSS / "style.css").read_text()
     assert ("--bar-clear: calc(var(--tabbar-h) + var(--space-4) + var(--safe-bot) + 24px);"

@@ -614,6 +614,16 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
     left: 0; right: 0; bottom: 0; height: calc(96px + var(--safe-bot));
     background: linear-gradient(to bottom, transparent, var(--ground));
   }
+  /* Frosted glass where the browser can blur: what is behind shows as colour and
+     shape, never as letters. The fade then only covers the gap under the bar. */
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #tabbar {
+      background: color-mix(in srgb, var(--tabbar-bg) 78%, transparent);
+      -webkit-backdrop-filter: blur(24px) saturate(1.6);
+      backdrop-filter: blur(24px) saturate(1.6);
+    }
+    #app::after { height: calc(var(--space-4) + var(--safe-bot)); }
+  }
   #logo, #race-switcher { display: none; }
   #tabbar ul { flex: 1; flex-direction: row; }
   #tabbar li { flex: 1; }
