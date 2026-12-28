@@ -10,7 +10,9 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 - **C4** `docs/DESIGN.md` holds: one orange thing per screen, status as word plus colour, no coloured left borders, the Unslop rules.
 - **C5** UI text in English; coach-written text follows the Content language setting and renders with `dir="auto"` (Hebrew tables open at their first column).
 - **C6** Form fields stay inside their grid column, date and number fields included (iOS Safari, #65).
-- **C7** When the server can't be reached, a screen says so and offers retry. It never shows an empty form with example values as if it were data.
+- **C7** When the server can't be reached, a screen says so and offers retry. It never shows an empty form with example values as if it were data. `[auto]` for Today, Week, Plan and Chat history: `tests/browser/test_loading.py::test_c7_*`; other screens by hand.
+
+- **C21** Opening the app shows content or a skeleton within a moment, never an empty screen or a bare 'Loading...'. `[auto]` `tests/browser/test_loading.py`
 
 ## Today
 - **C8** Loads with real data: verdict, recovery metrics with their graphs, today's and tomorrow's sessions, this week's totals.

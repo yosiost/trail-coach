@@ -128,7 +128,9 @@ def auth_callback():
 @auth_bp.get("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("auth.login"))
+    response = redirect(url_for("auth.login"))
+    response.headers["Clear-Site-Data"] = '"storage"'  # cached recovery data (#72)
+    return response
 
 
 def init_auth(app):

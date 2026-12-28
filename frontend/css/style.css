@@ -271,7 +271,39 @@ tbody td { padding: 8px 10px; vertical-align: top; }
 .sk-chart { height: 220px; margin: 0; }
 .sk-chart-course { height: 280px; }
 .sk-image { height: 220px; margin-bottom: var(--space-3); border-radius: var(--radius-row); }
+.sk-title { height: 32px; width: 75%; margin: var(--space-2) 0; }
+.sk-value { height: 40px; width: 50%; margin: var(--space-2) 0; }
+.sk-graph { height: 64px; margin-top: var(--space-2); }
+.sk-bubble { height: 56px; width: 75%; margin: 0 0 var(--space-2); }
+.sk-mine { height: 36px; width: 55%; align-self: flex-end; }
+.sk-header { padding: var(--space-7) var(--space-2) var(--space-5); }
+.sk-header .sk:first-child, .sk-header .sk:last-child { width: 55%; }
+.sk-hero .sk { background: var(--accent-line); }
+#week-title .sk { display: inline-block; width: 100%; max-width: 220px; vertical-align: middle; }
+#chat-messages > .skel { display: flex; flex-direction: column; flex-shrink: 0; }
+#session-list > .skel { padding: var(--space-3); }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* Cached data: how old it is, and a failed refresh. */
+/* Floats over the content, so it moves nothing when it comes or goes. */
+.stale-line {
+  position: fixed; z-index: 98; left: var(--space-4); right: var(--space-4); bottom: var(--space-4);
+  width: fit-content; max-width: calc(100% - 2 * var(--space-4)); margin: 0 auto;
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-min);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  background: var(--tabbar-bg); border: 1px solid var(--tile-line); border-radius: var(--radius-pill);
+  font-size: 12.5px; color: var(--ink-muted);
+}
+.stale-line:not(:has(button)) { padding-right: var(--space-4); }
+/* Room to scroll the last card clear of it. */
+#panel-today:has(.stale-line), #panel-week:has(.stale-line), #panel-plan:has(.stale-line) { padding-bottom: calc(var(--touch-min) + var(--space-6)); }
+.load-error { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-4); text-align: center; color: var(--ink-muted); font-size: 14px; }
+.refresh-glyph { display: inline-block; }
+.refreshing .refresh-glyph { animation: refresh-spin 1s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refreshing .refresh-glyph { animation: none; opacity: .4; } }
+#plan-body.is-loading > #btn-generate-plan, #plan-body.is-loading > #plan-filter,
+#plan-body.no-data > #btn-generate-plan, #plan-body.no-data > #plan-filter { display: none; }
 .card h2 { font-size: 14px; line-height: 20px; font-weight: 900; margin-bottom: var(--space-2); }
 .section-label { display: block; margin: var(--space-4) var(--space-2) var(--space-2); color: var(--ink-soft); }
 .card .section-label { margin-left: 0; }
@@ -632,6 +664,8 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
   /* Scrolling areas run under the bar and can be scrolled clear of it. */
   #panel-today, #panel-more, #panel-race, #panel-trails, #panel-profile, #panel-course,
   #panel-progress, #panel-settings, #panel-week, #panel-plan { padding-bottom: var(--bar-clear); }
+  .stale-line { z-index: 101; bottom: calc(var(--tabbar-h) + var(--space-4) + var(--space-2) + var(--safe-bot)); }
+  #panel-today:has(.stale-line), #panel-week:has(.stale-line), #panel-plan:has(.stale-line) { padding-bottom: calc(var(--bar-clear) + var(--touch-min)); }
 
   #chat-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0;

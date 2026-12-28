@@ -39,8 +39,8 @@
 
       <!-- Today panel (default) -->
       <div id="panel-today" class="panel active">
-        <button id="btn-refresh-today" type="button" title="Refresh" aria-label="Refresh">↻</button>
-        <div id="today-body"></div>
+        <button id="btn-refresh-today" type="button" title="Refresh" aria-label="Refresh"><span class="refresh-glyph" aria-hidden="true">↻</span></button>
+        <div id="today-body"><div class="skel" role="status" aria-label="Loading"><div class="sk-header"><i class="sk sk-short"></i><i class="sk sk-title"></i><i class="sk"></i></div><div class="td-grid"><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i><i class="sk sk-graph"></i></div><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i><i class="sk sk-graph"></i></div><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i><i class="sk sk-graph"></i></div><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i><i class="sk sk-graph"></i></div></div><div class="td-hero sk-hero"><i class="sk sk-short"></i><i class="sk sk-row"></i><i class="sk"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div></div></div>
       </div>
 
       <!-- Chat panel -->
@@ -50,7 +50,7 @@
             <button id="btn-new-chat">+ New chat</button>
             <button id="btn-close-sidebar" title="Close">✕</button>
           </div>
-          <div id="session-list"></div>
+          <div id="session-list"><div class="skel" role="status" aria-label="Loading"><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i><i class="sk sk-row"></i></div></div>
         </div>
         <div id="chat-sidebar-overlay"></div>
         <div id="chat-main">
@@ -63,7 +63,7 @@
             </div>
             <button id="btn-inspect" class="chat-round" title="What the coach saw on the last reply" aria-label="What the coach saw on the last reply"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
           </div>
-          <div id="chat-messages"></div>
+          <div id="chat-messages"><div class="skel" role="status" aria-label="Loading"><i class="sk sk-bubble sk-mine"></i><i class="sk sk-bubble"></i><i class="sk sk-bubble sk-mine"></i><i class="sk sk-bubble"></i></div></div>
           <div id="chat-input-area">
             <textarea id="chat-input" placeholder="Ask coach…" rows="1" dir="auto"></textarea>
             <div id="voice-group" hidden>
@@ -89,9 +89,9 @@
       <div id="panel-week" class="panel">
         <div class="pg-body">
           <header class="td-header pg-header week-header">
-            <h1 id="week-title">Loading…</h1>
+            <h1 id="week-title"><i class="sk sk-title"></i></h1>
             <button type="button" class="btn-sec" id="btn-toggle-detail" aria-pressed="false">Detail</button>
-            <button type="button" class="btn-sec" id="btn-refresh-week" title="Refresh" aria-label="Refresh">↻</button>
+            <button type="button" class="btn-sec" id="btn-refresh-week" title="Refresh" aria-label="Refresh"><span class="refresh-glyph" aria-hidden="true">↻</span></button>
           </header>
           <div class="week-nav">
             <button type="button" class="btn-sec" id="btn-prev-week" title="Previous week" aria-label="Previous week">‹</button>
@@ -99,13 +99,13 @@
             <button type="button" class="btn-sec" id="btn-next-week" title="Next week" aria-label="Next week">›</button>
           </div>
           <div id="week-summary"></div>
-          <div id="week-days"></div>
+          <div id="week-days"><div class="skel" role="status" aria-label="Loading"><div class="wk-tiles"><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i></div><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i></div><div class="td-card"><i class="sk sk-short"></i><i class="sk sk-value"></i><i class="sk"></i></div></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div></div></div>
         </div>
       </div>
 
       <!-- Full Plan panel -->
       <div id="panel-plan" class="panel">
-        <div class="pg-body">
+        <div class="pg-body is-loading no-data" id="plan-body">
           <header class="td-header pg-header">
             <p class="td-eyebrow" id="plan-range"></p>
             <h1>Training plan</h1>
@@ -114,7 +114,7 @@
           <div id="plan-gen-status" style="display:none"></div>
           <div id="plan-phases"></div>
           <input id="plan-filter" type="text" placeholder="Filter by week, session…" aria-label="Filter plan" />
-          <div id="plan-weeks"></div>
+          <div id="plan-weeks"><div class="skel" role="status" aria-label="Loading"><i class="sk sk-segments"></i><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div><div class="td-card td-row"><i class="sk sk-short"></i><i class="sk sk-row"></i></div></div></div>
         </div>
       </div>
 
@@ -370,6 +370,7 @@
   <script src="/js/persona-editor.js"></script>
   <script src="/js/onboarding.js"></script>
   <script src="/js/markdown.js"></script>
+  <script src="/js/cache.js"></script>
   <script src="/js/app.js"></script>
   <script src="/js/today.js"></script>
   <script src="/js/settings.js"></script>
