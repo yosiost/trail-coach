@@ -393,6 +393,17 @@ def test_three_bad_nights_move_the_trend(metric, older, usual, bad):
     assert _view(metric, [usual] * 4 + [bad] * 3, older)["trend_rating"] == "off"
 
 
+@pytest.mark.parametrize("metric,older,usual,bad", [
+    ("sleep_duration", SLEEP, 7.5 * 3600, 6 * 3600),
+    ("resting_hr", BASE, 52, 57),
+    ("hrv_rmssd", [55.0, 65.0] * 11, 60.0, 47.0),
+])
+def test_three_moderately_bad_nights_change_the_headline(metric, older, usual, bad):
+    m = _view(metric, [usual] * 4 + [bad] * 3, older)
+    assert m["night_rating"] == "off" and m["average_rating"] == "watch"
+    assert today_view.verdict({metric: m}, SESSION)["headline"] == "Take it easy."
+
+
 # ── Verdict, statuses and the next session ──────────────────────────────────
 
 def _metrics(night=None, trend=True, **ratings):

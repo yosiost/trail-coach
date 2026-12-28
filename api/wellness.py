@@ -169,17 +169,6 @@ def _average(values: list[float], log_scale: bool) -> float | None:
     return (statistics.geometric_mean if log_scale else statistics.fmean)(values)
 
 
-def _trend(values: list[float], higher_is_worse: bool, log_scale: bool) -> float | None:
-    """Average of the recent nights without the single worst one, so that one
-    night, however extreme, is not a trend."""
-    if log_scale:
-        values = [v for v in values if v > 0]
-    if len(values) < MIN_RECENT_NIGHTS:
-        return None
-    rest = sorted(values, reverse=higher_is_worse)[1:]
-    return (statistics.geometric_mean if log_scale else statistics.fmean)(rest)
-
-
 def recovery_view(rows: list[dict], today: date) -> dict:
     """Last night (strictly `today`) and the average of the RECENT_NIGHTS ending
     with it, each against the older nights of the last HISTORY_NIGHTS."""
@@ -204,6 +193,12 @@ def recovery_view(rows: list[dict], today: date) -> dict:
         average = _average(recent, log)
         night_rating = rating(value, baseline, worse, log)
         average_rating = rating(average, baseline, worse, log)
+        # The headline's trend: the average, ignored unless two or more recent
+        # nights are bad, so that one night, however extreme, is not a trend.
+        bad_nights = sum(rating(v, baseline, worse, log) in ("watch", "off") for v in recent)
+        trend_rating = average_rating
+        if average_rating and bad_nights < 2:
+            trend_rating = "normal"
         ratings = [r for r in (night_rating, average_rating) if r]
         overall = max(ratings, key=_SEVERITY.index, default=None)
         label = overall
@@ -218,7 +213,7 @@ def recovery_view(rows: list[dict], today: date) -> dict:
             "average": None if average is None else round(average, 1),
             "average_rating": average_rating,
             "night_rating": night_rating,
-            "trend_rating": rating(_trend(recent, worse, log), baseline, worse, log),
+            "trend_rating": trend_rating,
             "baseline_nights": len(baseline),
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }
