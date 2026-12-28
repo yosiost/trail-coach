@@ -154,3 +154,17 @@ def test_c16_every_cutoff_in_race_table(open_app, width):
     shown = page.locator("#race-plan-tbody .race-detail-cut").all_inner_texts()
     for c in cutoffs(page):
         assert any(c["time"] in line for line in shown), f"{c} is not in the race table"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_tabbar_is_frosted_on_phones_only(open_app, width):
+    page, _ = open_app(width)
+    bar = page.evaluate("""() => {
+      const s = getComputedStyle(document.querySelector('#tabbar'));
+      return [s.backdropFilter, s.backgroundColor];
+    }""")
+    if width < 900:
+        assert bar[0] == "blur(24px) saturate(1.6)"
+        assert bar[1].endswith("/ 0.78)")
+    else:
+        assert bar == ["none", "rgb(24, 58, 51)"]  # the rail: opaque tile
