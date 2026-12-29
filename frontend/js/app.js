@@ -378,7 +378,7 @@ function renderSessionList() {
     const item = document.createElement("div");
     item.className = "session-item" + (s.id === currentSessionId ? " active" : "");
     item.dataset.id = s.id;
-    const msgs = Math.floor((s.message_count || 0) / 2);
+    const msgs = Math.ceil((s.message_count || 0) / 2);  // a check-in chat opens with one
     const personaTag = PERSONA_LABELS[s.persona] || PERSONA_LABELS.coach;
     item.innerHTML =
       `<div class="session-title">${s.title.replace(/</g, "&lt;")}</div>` +
@@ -596,7 +596,7 @@ async function runTurn(sessionMeta, text) {
   // backgrounded the page: Safari says "Load failed") can be resumed.
   const turnId   = newTurnId();
   const persona  = currentPersona;   // keep the retry identical to the first POST
-  const postBody = JSON.stringify({ messages, persona, turn_id: turnId });
+  const postBody = JSON.stringify({ messages, persona, turn_id: turnId, session_id: sessionId });
   let received   = 0;  // data events seen; the resume point on the server
   let fullReply   = "";
   let planUpdated = false;

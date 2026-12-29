@@ -188,7 +188,8 @@ TOOLS = [
         "description": (
             "Update one or more sessions in the training plan. "
             "Use this when the athlete asks to change, reschedule, or adjust any session. "
-            "You can update Session name, Distance_km, Vert_m, HR_Zone, or Notes for any date."
+            "You can update Session name, Distance_km, Vert_m, HR_Zone, Notes or Type for any date. "
+            "When you change what a session is, send its Type too (quality, long, easy or other)."
         ),
         "input_schema": {
             "type": "object",
@@ -200,7 +201,7 @@ TOOLS = [
                         "type": "object",
                         "properties": {
                             "date":  {"type": "string", "description": "Date in YYYY-MM-DD format"},
-                            "field": {"type": "string", "enum": ["Session", "Distance_km", "Vert_m", "HR_Zone", "Notes"]},
+                            "field": {"type": "string", "enum": ["Session", "Distance_km", "Vert_m", "HR_Zone", "Notes", "Type"]},
                             "value": {"type": "string", "description": "New value for the field"},
                         },
                         "required": ["date", "field", "value"],
@@ -218,7 +219,8 @@ TOOLS = [
             "a new block or rewrite weeks; use update_training_plan only for small edits to "
             "sessions that already exist. start_date is snapped back to the athlete's week-start "
             "day; week i covers start + 7*i days. List every day, with rest days as a session "
-            "named 'Rest' and distance_km 0."
+            "named 'Rest' and distance_km 0. Give every session a type: quality (intervals, "
+            "threshold, tempo, steady state, hills), long (the week's long run), easy, or other."
         ),
         "input_schema": {
             "type": "object",
@@ -243,8 +245,9 @@ TOOLS = [
                                         "hr_zone": {"type": "string"},
                                         "rpe": {"type": "number"},
                                         "notes": {"type": "string"},
+                                        "type": {"type": "string", "enum": ["quality", "long", "easy", "other"]},
                                     },
-                                    "required": ["day", "session"],
+                                    "required": ["day", "session", "type"],
                                 },
                             },
                         },

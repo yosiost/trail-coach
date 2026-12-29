@@ -284,6 +284,7 @@ def read_plan(start: date, end: date) -> list[dict]:
             "zone":     row.get("HR_Zone", ""),
             "rpe":      row.get("RPE", ""),
             "notes":    row.get("Notes", ""),
+            "type":     row.get("Type") or "",
         })
     return rows
 
@@ -394,7 +395,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
 
 
 def update_plan_rows(updates: list[dict]) -> str:
-    ALLOWED = {"Session", "Distance_km", "Vert_m", "HR_Zone", "Notes"}
+    ALLOWED = {"Session", "Distance_km", "Vert_m", "HR_Zone", "Notes", "Type"}
     for u in updates:
         if u.get("field", "") not in ALLOWED:
             return f"Error: field '{u.get('field')}' not allowed. Use one of: {', '.join(ALLOWED)}"
@@ -404,7 +405,12 @@ def update_plan_rows(updates: list[dict]) -> str:
         return (f"Error: nothing applied. No planned session on {', '.join(missing)} — "
                 "update_training_plan only edits existing sessions. "
                 "Use set_training_block to add or rewrite whole weeks.")
-    return set_plan_overrides(updates)
+    # A renamed session no longer has its old Type: clear it unless a new one came
+    # along, so the HR zone decides instead of a stale value.
+    typed = {u.get("date") for u in updates if u.get("field") == "Type"}
+    renamed = {u.get("date") for u in updates if u.get("field") == "Session"}
+    return set_plan_overrides(updates + [{"date": d, "field": "Type", "value": ""}
+                                         for d in sorted(renamed - typed)])
 
 
 def get_full_plan() -> list[dict]:

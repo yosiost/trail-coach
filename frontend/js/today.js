@@ -251,6 +251,7 @@ function paintToday() {
 
   body.innerHTML = `
     ${todayHeader(data)}${staleLine("today", savedAt, todayFailed)}
+    <div id="td-checkin"></div>
     ${wellnessNote(wellness)}${cards}
     ${next ? heroCard(next, today) : ""}
     <h3>Sessions</h3>${rows}${yesterdayRows(data, today)}
@@ -258,11 +259,13 @@ function paintToday() {
     ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
     ${weekTable(data.week)}` : ""}`;
   if (wellness.has_data) TODAY_METRICS.forEach(([key]) => metricChart(key, recovery.metrics[key], recovery.night));
+  paintCheckin();  // checkin.js
 }
 
 // The last response, at once: no request needed.
 function showCachedToday() {
   todayShown = todayShown || readCache("today");
+  showCachedCheckin();
   paintToday();
   if (todayShown) setRefreshing("btn-refresh-today", true);
 }
@@ -279,6 +282,7 @@ async function loadToday(force = false) {
   todayFailed = !data;
   setRefreshing("btn-refresh-today", false);
   paintToday();
+  if (data) loadCheckin();  // after Today is on screen: it may take a while
 }
 
 // Another race: nothing on screen or in flight belongs to it.
@@ -286,6 +290,7 @@ function resetToday() {
   todayRequest++;
   todayShown = null;
   todayFailed = false;
+  resetCheckin();
   setRefreshing("btn-refresh-today", false);
   paintToday();
 }

@@ -155,10 +155,12 @@ def log_settings() -> None:
 
 
 def completion(messages: list[dict], tools: list[dict], max_tokens: int, stream: bool = False,
-               stats: dict | None = None):
+               stats: dict | None = None, single_request: bool = False, timeout: float | None = None):
     """Call the configured model. Returns a ModelResponse (stream=False) or an
     iterable stream wrapper (stream=True), both in OpenAI-normalized shape.
-    If `stats` is given it is filled with "client_load_ms" and "attempts"."""
+    If `stats` is given it is filled with "client_load_ms" and "attempts".
+    `single_request` turns off the library's and the SDK's own HTTP retries, for
+    callers that count every request against a cap."""
     stats = {} if stats is None else stats
     start = time.perf_counter()
     lib = _litellm()
@@ -173,5 +175,7 @@ def completion(messages: list[dict], tools: list[dict], max_tokens: int, stream:
             # Ask for token usage on the final stream chunk (dropped by providers
             # that don't support it). Callers must tolerate a chunk with no choices.
             **({"stream_options": {"include_usage": True}} if stream else {}),
+            **({"max_retries": 0, "num_retries": 0} if single_request else {}),
+            **({"timeout": timeout} if timeout else {}),
             **_auth_kwargs(),
         )

@@ -168,3 +168,17 @@ def test_tabbar_is_frosted_on_phones_only(open_app, width):
         assert bar[1].endswith("/ 0.78)")
     else:
         assert bar == ["none", "rgb(24, 58, 51)"]  # the rail: opaque tile
+
+
+def test_check_in_tile_and_talk_to_the_coach(open_app):
+    page, errors = open_app(390)
+    tile = page.locator(".td-checkin")
+    tile.get_by_text("Last week you ran").wait_for()
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    page.evaluate("() => { todayDrawn = ''; paintToday(); }")  # a redraw asks for nothing
+    assert tile.is_visible() and not posts
+    tile.get_by_role("button", name="Talk to the coach").click()
+    page.locator("#panel-chat.active").get_by_text("Last week you ran").wait_for()
+    assert [url.rsplit("/", 2)[-2:] for url in posts] == [["checkin", "chat"]]
+    assert errors == []

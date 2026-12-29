@@ -29,6 +29,7 @@ from api import language
 from api import planner
 from api import today as today_view
 from api import wellness
+from api import checkins
 from api import garmin_errors
 from api import turns
 from api.auth import login_required, init_auth
@@ -379,6 +380,83 @@ def today_dashboard():
     except Exception as e:
         logging.exception("today endpoint failed: %s", e)
         return jsonify({"error": str(e)}), 500
+
+
+def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None]:
+    """This and last plan week's activities, None when they can't be known."""
+    _refresh_if_stale()
+    start, end = week_bounds(False)
+    if _activity_cache.get("week_start") == start.isoformat():
+        current = None if _activity_cache.get("fetch_failed") else _activity_cache.get("this_week")
+    else:
+        current, err = _range_activities(start, end)
+        current = None if err else current
+    previous, err = _range_activities(start - timedelta(days=7), start - timedelta(days=1))
+    return current, None if err else previous
+
+
+def _checkin_response(action: str | None):
+    try:
+        view = None
+        if checkins.mode() != "off" and activity_source() != "none":
+            view = checkins.run(action, *_checkin_activities())
+        return jsonify({"checkin": view, "today": athlete_today().isoformat()})
+    except Exception as e:
+        logging.exception("check-in failed: %s", e)
+        return jsonify({"error": str(e)}), 500
+
+
+@app.get("/api/checkin")
+@login_required
+def checkin_get():
+    """Today's check-in as stored. Never calls the model."""
+    return _checkin_response(None)
+
+
+@app.post("/api/checkin")
+@login_required
+def checkin_make():
+    """"auto" on a Today load, "generate" on a button. The model call caps live
+    in api/checkins.py."""
+    action = (request.get_json(silent=True) or {}).get("action")
+    if action not in ("auto", "generate"):
+        return jsonify({"error": "action must be auto or generate"}), 400
+    return _checkin_response(action)
+
+
+@app.post("/api/checkin/chat")
+@login_required
+def checkin_chat():
+    """A new chat that opens with the check-in and knows what it was about."""
+    record = checkins.load((request.get_json(silent=True) or {}).get("key", ""))
+    if not record or not record.get("text"):
+        return jsonify({"error": "That check-in is no longer available."}), 404
+    session_id = uuid.uuid4().hex
+    now = datetime.now(ZoneInfo("UTC")).isoformat()
+    checkins.seed_chat(session_id, record)
+    label = "Weekly check-in" if record["kind"] == "week" else "Check-in"
+    upsert_session(
+        session_id=session_id, title=f"{label} · {date.fromisoformat(record['date']):%b %d}",
+        messages=[{"role": "assistant", "content": record["text"]}],
+        created_at=now, updated_at=now, persona="coach",
+    )
+    return jsonify({"ok": True, "session_id": session_id})
+
+
+@app.get("/api/checkin/mode")
+@login_required
+def checkin_mode_get():
+    return jsonify({"mode": checkins.mode()})
+
+
+@app.put("/api/checkin/mode")
+@login_required
+def checkin_mode_set():
+    try:
+        checkins.set_mode((request.get_json(silent=True) or {}).get("mode", ""))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"mode": checkins.mode()})
 
 
 @app.get("/api/plan")
@@ -906,6 +984,9 @@ def chat():
     try:
         context, meta = _context_with_meta()
         turn_metrics.context(meta)
+        seed = checkins.chat_seed(body.get("session_id"))
+        if seed:
+            context, messages = checkins.add_to_chat(seed, context, messages)
         result  = ai_chat(messages, context=context, persona=persona, meta=meta, metrics=turn_metrics)
         if result["plan_updated"] or result.get("goal_updated"):
             _invalidate_context_cache()
@@ -938,8 +1019,10 @@ def chat_stream():
         turn_id = uuid.uuid4().hex
 
     turn_metrics = chat_metrics.TurnMetrics(persona, PERSONAS, stream=True)
+    session_id = body.get("session_id")
 
     def generate():
+        nonlocal messages
         error = None
         try:
             # Built inside the stream so the chat shows this step right away;
@@ -947,6 +1030,9 @@ def chat_stream():
             yield f"data: {json.dumps({'status': 'Reading your training data', 'id': 'ctx'})}\n\n"
             context, meta = _context_with_meta()
             turn_metrics.context(meta)
+            seed = checkins.chat_seed(session_id)
+            if seed:
+                context, messages = checkins.add_to_chat(seed, context, messages)
             yield from ai_chat_stream(
                 messages, context=context, persona=persona, meta=meta, metrics=turn_metrics,
                 on_plan_updated=_invalidate_context_cache,
@@ -1048,6 +1134,7 @@ def session_upsert(session_id):
 def session_delete(session_id):
     try:
         delete_session(session_id)
+        checkins.forget_chat(session_id)
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
