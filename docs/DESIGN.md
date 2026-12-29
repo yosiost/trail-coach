@@ -7,9 +7,9 @@ Chosen on 2026-12-26 from three mockups of the Today tab (Instrument, Alpine edi
 ## Principles
 
 1. **Say it first, then show it.** Every screen opens with a one-line verdict in `headline` ("Good to go.") and a sentence in `lead` under it. The numbers support the sentence.
-2. **Light means look here.** A metric that is normal sits on a dark `tile`. One that needs attention (above, watch or off) turns into a light `tile-light`. The eye goes to what's unusual without reading.
+2. **Light means look here.** A metric that is normal sits on a dark `tile`. One that needs attention (watch or off) turns into a light `tile-light`. The eye goes to what's unusual without reading.
 3. **One orange thing.** `accent` fills exactly one card per screen: the next session (or the primary button where there is no session). Nothing else is orange.
-4. **Status is a word plus a colour.** NORMAL, ABOVE, WATCH, OFF, DONE, always as a word in `label` style. Colour alone never carries meaning.
+4. **Status is a word plus a colour.** NORMAL, GOOD, WATCH, OFF, DONE, always as a word in `label` style. Colour alone never carries meaning.
 5. **Chunky and round.** Big radii (`radius-tile`, `radius-card`), no hairline tables (the Week planned-vs-actual table uses spacing and row tiles, not lines), no drop shadows, no gradients. Separation comes from tile colour, not borders. The floating tab bar is the one exception: it is frosted glass with a border, so content shows through as colour and shape, never as letters, and the bar never reads as part of the content.
 6. **One language per screen.** UI in English; coach-written text follows the Content language setting and renders with `dir="auto"`.
 7. **Graphs stay.** Every trend graph the app has keeps its place, restyled to these tokens: a 2px line, a faint normal band, the last point solid, tap for date and value.

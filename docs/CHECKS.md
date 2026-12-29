@@ -20,6 +20,8 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 
 - **C22** The Today headline follows the multi-night trend; a single bad night only adds a note. `[auto]` `tests/test_today.py::test_one_bad_night_on_a_normal_trend_is_only_a_note`, `::test_trend_off_wins_over_a_normal_night`, `::test_one_extreme_night_does_not_move_the_trend`, `::test_three_moderately_bad_nights_change_the_headline`
 
+- **C23** Recovery tiles never label a value outside its shown band when it is inside it; the words say good or bad, not above or below. `[auto]` `tests/test_today.py::test_band_edge_as_shown_is_normal`, `::test_outside_the_shown_band_says_good_or_bad`
+
 ## Week
 - **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
 - **C11** Every actual activity with an id links to Garmin, in the table and in Detail (#62). `[auto]` `tests/browser/test_ui.py::test_c11_every_activity_links_to_garmin`

@@ -38,10 +38,10 @@ OFF_SD = 2.0              # ...and beyond this is "off"
 
 # metric -> display rules. HRV (RMSSD) is right-skewed, so its band is on ln().
 METRICS = {
-    "sleep_duration": {"unit": "s",     "log": False, "higher_is_worse": False},
-    "sleep_score":    {"unit": "score", "log": False, "higher_is_worse": False},
-    "hrv_rmssd":      {"unit": "ms",    "log": True,  "higher_is_worse": False},
-    "resting_hr":     {"unit": "bpm",   "log": False, "higher_is_worse": True},
+    "sleep_duration": {"unit": "s",     "log": False, "higher_is_worse": False, "step": 60},
+    "sleep_score":    {"unit": "score", "log": False, "higher_is_worse": False, "step": 1},
+    "hrv_rmssd":      {"unit": "ms",    "log": True,  "higher_is_worse": False, "step": 1},
+    "resting_hr":     {"unit": "bpm",   "log": False, "higher_is_worse": True, "step": 1},
 }
 # Shown as text beside HRV; the light is always our own rating.
 HRV_STATUSES = {"BALANCED", "UNBALANCED", "LOW", "POOR"}
@@ -116,8 +116,14 @@ def parse_personal_api_wellness(sleep: Any, hrv: Any, daily: Any) -> list[dict]:
 
 # ── Bands and traffic light ─────────────────────────────────────────────────
 
-def normal_band(values: list[float], log_scale: bool = False) -> dict | None:
-    """Mean ± 1 population SD (on ln(value) when log_scale, converted back)."""
+def _shown(value: float, step: int) -> int:
+    """`value` as a tile shows it: the nearest `step`, halves up like the UI."""
+    return math.floor(value / step + 0.5) * step
+
+
+def normal_band(values: list[float], log_scale: bool = False, step: int = 1) -> dict | None:
+    """Mean ± 1 population SD (on ln(value) when log_scale, converted back).
+    The edges are rounded to what a tile shows, and ratings use these numbers."""
     if log_scale:
         values = [v for v in values if v > 0]
     if len(values) < MIN_BASELINE_NIGHTS:
@@ -125,19 +131,23 @@ def normal_band(values: list[float], log_scale: bool = False) -> dict | None:
     xs = [math.log(v) for v in values] if log_scale else values
     mean, sd = statistics.fmean(xs), statistics.pstdev(xs)
     back = math.exp if log_scale else (lambda x: x)
-    return {"mean": round(back(mean), 1), "low": round(back(mean - sd), 1),
-            "high": round(back(mean + sd), 1)}
+    return {"mean": round(back(mean), 1), "low": _shown(back(mean - sd), step),
+            "high": _shown(back(mean + sd), step)}
 
 
 def rating(value: float | None, baseline: list[float], higher_is_worse: bool,
-           log_scale: bool = False) -> str | None:
-    """"normal" | "watch" | "off", counting only the side that is worse."""
+           log_scale: bool = False, step: int = 1) -> str | None:
+    """"normal" | "watch" | "off", counting only the side that is worse. A value
+    that shows inside the shown band is always normal."""
     if log_scale:
         baseline = [v for v in baseline if v > 0]
         if value is not None and value <= 0:
             return None
     if value is None or len(baseline) < MIN_BASELINE_NIGHTS:
         return None
+    band = normal_band(baseline, log_scale, step)
+    if band["low"] <= _shown(value, step) <= band["high"]:
+        return "normal"
     xs = [math.log(v) for v in baseline] if log_scale else baseline
     x = math.log(value) if log_scale else value
     mean, sd = statistics.fmean(xs), statistics.pstdev(xs)
@@ -148,16 +158,6 @@ def rating(value: float | None, baseline: list[float], higher_is_worse: bool,
         return "off"
     z = worse_by / sd
     return "off" if z > OFF_SD else "watch" if z > WATCH_SD else "normal"
-
-
-def better_side(value: float | None, baseline: list[float], higher_is_worse: bool,
-                log_scale: bool = False) -> str | None:
-    """"above normal" / "below normal" when `value` is outside the band on the
-    side that is not worse, else None."""
-    band_rating = rating(value, baseline, not higher_is_worse, log_scale)
-    if band_rating in (None, "normal"):
-        return None
-    return "below normal" if higher_is_worse else "above normal"
 
 
 def _average(values: list[float], log_scale: bool) -> float | None:
@@ -179,38 +179,43 @@ def recovery_view(rows: list[dict], today: date) -> dict:
     by_metric: dict[str, dict] = {}
     for r in rows:
         if since <= r["night"] <= night:
-            stored = r["value_text"] if r["metric"] == "hrv_status" else r["value"]
-            if stored is not None:
-                by_metric.setdefault(r["metric"], {})[r["night"]] = stored
+            if r["value"] is not None:
+                by_metric.setdefault(r["metric"], {})[r["night"]] = r["value"]
 
     metrics = {}
     for name, rule in METRICS.items():
         nights = by_metric.get(name, {})
-        worse, log = rule["higher_is_worse"], rule["log"]
+        worse, log, step = rule["higher_is_worse"], rule["log"], rule["step"]
         baseline = [v for d, v in sorted(nights.items()) if d < recent_since]
         value = nights.get(night)
         recent = [v for d, v in nights.items() if d >= recent_since]
         average = _average(recent, log)
-        night_rating = rating(value, baseline, worse, log)
-        average_rating = rating(average, baseline, worse, log)
+        if average is not None:
+            average = round(average, 1)  # rate the number the tile is given
+        night_rating = rating(value, baseline, worse, log, step)
+        average_rating = rating(average, baseline, worse, log, step)
         # The headline's trend: the average, ignored unless two or more recent
         # nights are bad, so that one night, however extreme, is not a trend.
-        bad_nights = sum(rating(v, baseline, worse, log) in ("watch", "off") for v in recent)
+        bad_nights = sum(rating(v, baseline, worse, log, step) in ("watch", "off") for v in recent)
         trend_rating = average_rating
         if average_rating and bad_nights < 2:
             trend_rating = "normal"
         ratings = [r for r in (night_rating, average_rating) if r]
         overall = max(ratings, key=_SEVERITY.index, default=None)
+        # The tile's word is about the value it shows: inside the band is
+        # normal whatever the week says. With no value, it is the week's rating.
         label = overall
-        if overall == "normal":
-            label = better_side(value, baseline, worse, log) or overall
+        if night_rating == "normal":
+            # Rated the other way round, anything but normal is on the good side.
+            better = rating(value, baseline, not worse, log, step) != "normal"
+            label = "good" if better else "normal"
         metrics[name] = {
             "value": value,
             "unit": rule["unit"],
-            "normal": normal_band(baseline, log),
+            "normal": normal_band(baseline, log, step),
             "rating": overall,
             "label": label,
-            "average": None if average is None else round(average, 1),
+            "average": average,
             "average_rating": average_rating,
             "night_rating": night_rating,
             "trend_rating": trend_rating,
@@ -218,8 +223,6 @@ def recovery_view(rows: list[dict], today: date) -> dict:
             "series": [{"date": d, "value": v} for d, v in sorted(nights.items()) if d >= graph_since],
         }
 
-    status = str(by_metric.get("hrv_status", {}).get(night, "")).upper()
-    metrics["hrv_rmssd"]["status"] = status if status in HRV_STATUSES else None
     return {"night": night, "min_baseline_nights": MIN_BASELINE_NIGHTS, "metrics": metrics}
 
 
