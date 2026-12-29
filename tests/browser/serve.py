@@ -38,6 +38,14 @@ def main(port: int) -> None:
         [dict(a) for a in ACTIVITIES if start.isoformat() <= a["date"] <= end.isoformat()], None)
     wellness.sync = lambda *args, **kwargs: None
 
+    # A made-up coach: the check-in on Today must not reach a model.
+    from types import SimpleNamespace
+    from api import llm
+    reply = "Last week you ran 9 km of the plan and missed Tuesday. This week builds on it."
+    llm.completion = lambda *args, **kwargs: SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=reply))], usage=None)
+    garmin_personal.fetch_activity_breakdown = lambda activity_id: {"splits": [], "hr_zone_min": None}
+
     import server
     wellness.seed_demo(TODAY)
     server._CACHE_FILE = Path(os.environ["DATA_DIR"]) / "activity_cache.json"

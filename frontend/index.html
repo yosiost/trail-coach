@@ -302,6 +302,24 @@
 
         </section>
 
+        <h2 class="td-label section-label">Coach check-ins</h2>
+        <section class="card">
+        <div class="goal-form">
+          <label class="sg-field">
+            <select id="sg-checkins" aria-label="Coach check-ins">
+              <option value="auto">Auto</option>
+              <option value="on_demand">On demand</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <div class="settings-save-row">
+            <button class="btn-sec" id="settings-checkins-save" type="button">Save check-ins</button>
+            <span class="settings-status" id="settings-checkins-status"></span>
+          </div>
+        </div>
+
+        </section>
+
         <h2 class="td-label section-label">Content language</h2>
         <section class="card">
         <div class="goal-form">
@@ -373,6 +391,7 @@
   <script src="/js/cache.js"></script>
   <script src="/js/app.js"></script>
   <script src="/js/today.js"></script>
+  <script src="/js/checkin.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/races.js"></script>
 </body>

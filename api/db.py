@@ -137,6 +137,14 @@ def _run(conn, sql: str, params: tuple = ()) -> None:
         conn.execute(sql, params)
 
 
+def _rowcount(conn, sql: str, params: tuple) -> int:
+    if _PG:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.rowcount
+    return conn.execute(sql, params).rowcount
+
+
 # ── Time helpers ─────────────────────────────────────────────────────────────
 
 def hms_to_sec(hms: str) -> int:
@@ -564,6 +572,36 @@ def set_config_blob(key: str, value: str) -> None:
 
 # ── Active race pointer & race-scoped config blobs ────────────────────────────
 # The "race" is the goals row; active_race_id names the one currently in view.
+
+def insert_config_blob(key: str, value: str) -> bool:
+    """Store `value` only if `key` is free. True if this call stored it: the
+    database decides, so it is safe across threads and processes."""
+    with _conn() as conn:
+        return _rowcount(
+            conn,
+            f"INSERT INTO config_blobs (key, value, updated_at) VALUES ({P},{P},{P}) "
+            f"ON CONFLICT (key) DO NOTHING",
+            (key, value, datetime.now(timezone.utc).isoformat()),
+        ) == 1
+
+
+def replace_config_blob(key: str, old: str, new: str) -> bool:
+    """Set `key` to `new` only if it still holds `old`."""
+    with _conn() as conn:
+        return _rowcount(
+            conn, f"UPDATE config_blobs SET value = {P}, updated_at = {P} WHERE key = {P} AND value = {P}",
+            (new, datetime.now(timezone.utc).isoformat(), key, old),
+        ) == 1
+
+
+def delete_config_blob(key: str, value: str | None = None) -> None:
+    """Delete `key`, or only while it holds `value`."""
+    sql, params = f"DELETE FROM config_blobs WHERE key = {P}", (key,)
+    if value is not None:
+        sql, params = f"{sql} AND value = {P}", (key, value)
+    with _conn() as conn:
+        _run(conn, sql, params)
+
 
 def get_active_race_id() -> int | None:
     """The race currently in view. Falls back to the latest active goal so an

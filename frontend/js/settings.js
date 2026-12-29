@@ -62,6 +62,24 @@ async function loadSettingsTimezone() {
   };
 }
 
+async function loadCheckinMode() {
+  const select = document.getElementById("sg-checkins");
+  const btn = document.getElementById("settings-checkins-save");
+  const status = document.getElementById("settings-checkins-status");
+  const fail = e => { status.style.color = "var(--status-off)"; status.textContent = e.message; };
+  status.textContent = "";
+  try { select.value = (await checkinFetch("/api/checkin/mode", "GET")).mode; } catch (e) { fail(e); }
+  btn.onclick = async () => {
+    status.textContent = "";
+    try {
+      await checkinFetch("/api/checkin/mode", "PUT", { mode: select.value });
+      resetCheckin();
+      clearCache();
+      status.style.color = "var(--status-normal)"; status.textContent = "Saved ✓";
+    } catch (e) { fail(e); }
+  };
+}
+
 async function loadContentLanguage() {
   const select = document.getElementById("sc-language");
   const save = document.getElementById("settings-language-save");
@@ -118,6 +136,7 @@ async function renderSettings() {
   if (typeof loadRaces === "function") loadRaces();
   await loadSettingsGoal();
   await loadSettingsTimezone();
+  await loadCheckinMode();
   await loadContentLanguage();
   let cfg = { coach: { mode: "generic", text: "" }, dietitian: { mode: "generic", text: "" } };
   try { cfg = await (await fetch("/api/persona/config")).json(); } catch (e) { /* use defaults */ }

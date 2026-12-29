@@ -188,7 +188,8 @@ TOOLS = [
         "description": (
             "Update one or more sessions in the training plan. "
             "Use this when the athlete asks to change, reschedule, or adjust any session. "
-            "You can update Session name, Distance_km, Vert_m, HR_Zone, or Notes for any date."
+            "You can update Session name, Distance_km, Vert_m, HR_Zone, Notes or Type for any date. "
+            "When you change what a session is, send its Type too (quality, long, easy or other)."
         ),
         "input_schema": {
             "type": "object",
@@ -200,7 +201,7 @@ TOOLS = [
                         "type": "object",
                         "properties": {
                             "date":  {"type": "string", "description": "Date in YYYY-MM-DD format"},
-                            "field": {"type": "string", "enum": ["Session", "Distance_km", "Vert_m", "HR_Zone", "Notes"]},
+                            "field": {"type": "string", "enum": ["Session", "Distance_km", "Vert_m", "HR_Zone", "Notes", "Type"]},
                             "value": {"type": "string", "description": "New value for the field"},
                         },
                         "required": ["date", "field", "value"],
@@ -218,7 +219,8 @@ TOOLS = [
             "a new block or rewrite weeks; use update_training_plan only for small edits to "
             "sessions that already exist. start_date is snapped back to the athlete's week-start "
             "day; week i covers start + 7*i days. List every day, with rest days as a session "
-            "named 'Rest' and distance_km 0."
+            "named 'Rest' and distance_km 0. Give every session a type: quality (intervals, "
+            "threshold, tempo, steady state, hills), long (the week's long run), easy, or other."
         ),
         "input_schema": {
             "type": "object",
@@ -243,8 +245,9 @@ TOOLS = [
                                         "hr_zone": {"type": "string"},
                                         "rpe": {"type": "number"},
                                         "notes": {"type": "string"},
+                                        "type": {"type": "string", "enum": ["quality", "long", "easy", "other"]},
                                     },
-                                    "required": ["day", "session"],
+                                    "required": ["day", "session", "type"],
                                 },
                             },
                         },
@@ -479,27 +482,34 @@ def _format_garmin_breakdown(activity_id, b: dict) -> str:
 
 
 def _handle_get_activity_laps(activity_id) -> str:
+    return _activity_laps(activity_id)[0]
+
+
+def _activity_laps(activity_id) -> tuple[str, bool]:
+    """The lap text for one activity, and whether it holds any lap or split data."""
     if activity_source() == "garmin":
         from api import garmin_personal
         try:
-            return _format_garmin_breakdown(activity_id, garmin_personal.fetch_activity_breakdown(int(activity_id)))
+            breakdown = garmin_personal.fetch_activity_breakdown(int(activity_id))
+            return (_format_garmin_breakdown(activity_id, breakdown),
+                    bool(breakdown.get("splits")))
         except (TypeError, ValueError):
-            return "Error: invalid activity_id"
+            return "Error: invalid activity_id", False
     try:
         laps = fetch_activity_laps(int(activity_id))
     except (TypeError, ValueError):
-        return "Error: invalid activity_id"
+        return "Error: invalid activity_id", False
     if laps and "error" in laps[0]:
-        return f"Error: {laps[0]['error']}"
+        return f"Error: {laps[0]['error']}", False
     if not laps:
-        return "No lap data returned (activity may not have laps recorded)"
+        return "No lap data returned (activity may not have laps recorded)", False
     lines = [f"Lap data for activity {activity_id} ({len(laps)} laps):"]
     for lap in laps:
         lines.append(
             f"  Lap {lap['lap']}: {lap['distance_km']}km  {lap['elev_gain_m']}m↑  "
             f"{lap['duration_min']}min  avg {lap['avg_hr']}bpm ({lap['zone']})"
         )
-    return "\n".join(lines)
+    return "\n".join(lines), True
 
 
 def _handle_get_athlete_references(category: str | None) -> str:

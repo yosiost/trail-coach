@@ -532,6 +532,11 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 .td-hero p { font-size: 14px; line-height: 20px; font-weight: 500; }
 .td-elevation { position: absolute; right: var(--space-5); bottom: var(--space-2); width: 120px; height: 22px; fill: none; stroke: var(--accent-line); stroke-width: 1.5px; }
 .td-card.td-row { border-radius: var(--radius-row); }
+#td-checkin:not(:empty) { margin-bottom: var(--space-3); }
+.td-checkin-text { font-size: 15px; line-height: 21px; margin-top: var(--space-2); white-space: pre-line; overflow-wrap: anywhere; }
+.td-checkin > .td-sub { margin-top: var(--space-2); }
+.td-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.td-checkin .btn-sec { background: var(--tile-line); }
 .td-title { font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
 .td-note { color: var(--ink-muted); font-size: 12.5px; margin-bottom: var(--space-2); }
 .td-week th, .td-week td { text-align: right; position: static; background: none; padding-left: var(--space-1); padding-right: var(--space-1); }

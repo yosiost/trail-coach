@@ -27,8 +27,15 @@ _DAY_ABBR = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 def _day_idx(name) -> int | None:
     return _WEEKDAY.get(str(name).strip().lower()[:3])
 _PLAN_COLUMNS = ["Week", "Date", "Day", "Phase", "Session",
-                 "Distance_km", "Vert_m", "Duration_min", "HR_Zone", "RPE", "Notes"]
+                 "Distance_km", "Vert_m", "Duration_min", "HR_Zone", "RPE", "Notes", "Type"]
 _MAX_WEEKS = 30
+SESSION_TYPES = ("quality", "long", "easy", "other")
+
+
+def session_type(value) -> str:
+    """A plan row's Type, or "" when it is missing or not one of SESSION_TYPES."""
+    text = str(value or "").strip().lower()
+    return text if text in SESSION_TYPES else ""
 
 
 def _week_start_idx() -> int:
@@ -57,7 +64,7 @@ def render_plan_csv(weeks: list[dict], plan_start: date, week_start_idx: int) ->
     """Render LLM weeks -> the plan CSV, assigning real dates. Pure/testable.
 
     weeks: [{phase, sessions: [{day, session, distance_km, vert_m, duration_min,
-             hr_zone, rpe, notes}]}]  (day = Mon..Sun)
+             hr_zone, rpe, notes, type}]}]  (day = Mon..Sun; type = SESSION_TYPES)
     """
     out = io.StringIO()
     w = csv.DictWriter(out, fieldnames=_PLAN_COLUMNS)
@@ -76,6 +83,7 @@ def render_plan_csv(weeks: list[dict], plan_start: date, week_start_idx: int) ->
                 "Distance_km": s.get("distance_km", "") or "", "Vert_m": s.get("vert_m", "") or "",
                 "Duration_min": s.get("duration_min", "") or "", "HR_Zone": s.get("hr_zone", "") or "",
                 "RPE": s.get("rpe", "") or "", "Notes": str(s.get("notes", "")).strip(),
+                "Type": session_type(s.get("type")),
             })
     return out.getvalue()
 
@@ -168,15 +176,17 @@ def _build_messages(goal: dict, weeks: int, course: dict | None,
             "STRICT JSON only (no prose, no code fences), shaped exactly:\n"
             '{"weeks":[{"phase":"Base|Build|Peak|Taper","sessions":['
             '{"day":"Mon","session":"...","distance_km":10,"vert_m":300,"duration_min":60,'
-            '"hr_zone":"Z2","rpe":4,"notes":"..."}]}]}\n'
+            '"hr_zone":"Z2","rpe":4,"type":"easy","notes":"..."}]}]}\n'
             "Rules: exactly the requested number of weeks; 5 sessions per week plus 2 rest days "
             "(a rest day is a session named 'Rest' with distance_km 0); progress volume through Base "
             "and Build, peak ~2-3 weeks out, then Taper into race week; the final week ends with "
             "the race. Keep ~80% easy (Z1-Z2). day is one of Mon,Tue,Wed,Thu,Fri,Sat,Sun. "
+            "type is quality (intervals, threshold, tempo, steady state, hills), long (the "
+            "week's long run), easy, or other (rest, gym, cross-training). "
             "Keep every 'notes' value to at most 6 words. Output ONLY compact minified JSON on a "
             "single line — no whitespace, no newlines, no trailing commentary.\n"
             f"{language.prompt_rule()} This applies to 'session' and 'notes' values; keep a "
-            "rest day's name exactly 'Rest', and keep 'phase' and 'day' as listed above."
+            "rest day's name exactly 'Rest', and keep 'phase', 'day' and 'type' as listed above."
         ),
     }
     user = {
