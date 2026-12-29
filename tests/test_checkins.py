@@ -511,6 +511,14 @@ def test_a_rewrite_keeps_the_chat_and_counts_down_to_the_cap(app):
     ("One.\n\nTwo.\nThree. Four.\n\nFive.", "One.\n\nTwo.\nThree. Four."),
     ("רצת טוב. הקצב נשמר. איך הרגשת?", "רצת טוב. הקצב נשמר. איך הרגשת?"),
     ("All went to plan.", "All went to plan."),
+    ("Pace held. Effort stayed in zone. Your avg. HR was 168 on the last rep. Nice work.",
+     "Pace held. Effort stayed in zone. Your avg. HR was 168 on the last rep. Nice work."),
+    ("One. Two. Three. Peak was max. HR 181 on rep five.",
+     "One. Two. Three. Peak was max. HR 181 on rep five."),
+    ("One. Two. Three. Up Mt. Meron with Dr. Levi, Avg. HR 150. Five.",
+     "One. Two. Three. Up Mt. Meron with Dr. Levi, Avg. HR 150."),
+    ("**One.** **Two.** _Three._ **Four.** **Five.** **How was it?** **Again?**",
+     "**One.** **Two.** _Three._ **Four.** **How was it?**"),
 ])
 def test_long_replies_are_trimmed_to_whole_sentences(reply, kept):
     assert checkins.trim(reply) == kept

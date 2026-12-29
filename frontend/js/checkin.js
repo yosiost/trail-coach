@@ -47,10 +47,10 @@ function checkinTile({ checkin: c, today }) {
   } else if (c.state === "ready") {
     buttons = readyButtons(c);
   } else if (c.state === "offer") {
-    buttons = checkinButton("generate", "Get check-in");
+    buttons = hinted(checkinButton("generate", "Get check-in"), "Writes a short comment from your data.");
   } else if (c.state === "error") {
     text = "Couldn't write your check-in.";
-    buttons = checkinButton("generate", "Retry");
+    buttons = hinted(checkinButton("generate", "Retry"), "Tries to write it again.");
   }
   // A limit or a failed refresh: said under the text, or alone without one.
   const notice = c.notice && !writing && c.notice !== text

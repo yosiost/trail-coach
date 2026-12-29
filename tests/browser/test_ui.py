@@ -317,6 +317,21 @@ def test_admin_drops_a_preview_from_before_a_race_switch(open_app):
     assert errors == []
 
 
+@pytest.mark.parametrize("state, button, hint", [
+    ("offer", "Get check-in", "Writes a short comment from your data."),
+    ("error", "Retry", "Tries to write it again."),
+])
+def test_every_button_that_calls_the_model_has_a_hint(open_app, state, button, hint):
+    page, errors = open_app(390)
+    page.locator(".td-checkin").get_by_text("Last week you ran").wait_for()
+    page.evaluate("""s => showCheckin({today: "2025-01-15", checkin: {kind: "session", key: "k",
+        date: "2025-01-15", state: s, text: "", notice: null}})""", state)
+    tile = page.locator(".td-checkin")
+    assert tile.get_by_role("button", name=button).is_visible()
+    assert tile.get_by_text(hint).is_visible()
+    assert not errors
+
+
 def test_rewrite_asks_first_and_stops_at_the_cap(open_app):
     """The check-in and the model call are faked: the server is shared."""
     page, errors = open_app(390)

@@ -149,9 +149,13 @@ MAX_SENTENCES = 4
 MAX_QUESTIONS = 1
 # End punctuation and space, unless the text goes on in lower case or the dot
 # belongs to an abbreviation or a list number; a blank line also ends one.
+# "min." is left out: it ends sentences more often than not.
+_ABBREVIATIONS = ("e.g", "i.e", "vs", "approx", "avg", "max", "ca", "no",
+                  "st", "mt", "dr")
 _SENTENCE_END = re.compile(
-    r"""(?:(?<=[.!?…])|(?<=[.!?…]["'”)]))"""
-    r"""(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)(?<!approx\.)(?<!^\d\.)(\s+)(?![a-z\s])|(\n\s*\n)""",
+    r"""(?:(?<=[.!?…])|(?<=[.!?…]["'”)*_])|(?<=[.!?…][*_]{2}))"""
+    + "".join(rf"(?<!\b(?i:{re.escape(a)})\.)" for a in _ABBREVIATIONS)
+    + r"""(?<!^\d\.)(\s+)(?![a-z\s])|(\n\s*\n)""",
     re.MULTILINE)
 
 
@@ -163,7 +167,7 @@ def trim(text: str) -> str:
     gap = ""
     for i in range(0, len(parts), 3):
         sentence = parts[i]
-        if sentence.rstrip("\"'”)").endswith("?"):
+        if sentence.rstrip("\"'”)*_").endswith("?"):
             questions += 1
             keep = questions <= MAX_QUESTIONS
         else:
