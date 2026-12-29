@@ -25,6 +25,8 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 - **C25** Check-in model calls are capped (2/day, 6/week) in the database; no automatic retry loop. `[auto]` `tests/test_checkins.py::test_c25_*`
 - **C26** The line under "Good to go." never says nothing is worse than normal while a tile shows Watch or Off (#81). `[auto]` `tests/test_today.py::test_line_under_good_to_go`
 
+- **C28** A failed Garmin or Strava fetch never turns a done session into not done; the last saved activities are shown with their time. A session with no saved activity is unknown, never missed. `[auto]` `tests/test_activity_log.py`
+
 ## Week
 - **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
 - **C11** Every actual activity with an id links to Garmin, in the table and in Detail (#62). `[auto]` `tests/browser/test_ui.py::test_c11_every_activity_links_to_garmin`

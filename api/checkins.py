@@ -160,21 +160,26 @@ def _session_row(day: date) -> tuple[dict | None, bool]:
     return key_sessions(_week_rows(start)).get(day.isoformat()), this_week
 
 
-def _session_item(day: date, current, previous) -> dict | None:
+def _session_item(day: date, current, previous, stored_only: bool) -> dict | None:
     key = _key("session", day.isoformat())
     item = {"kind": "session", "key": key, "date": day.isoformat(), "record": load(key)}
     if item["record"]:
         return item
+    if stored_only:
+        return None
     row, this_week = _session_row(day)
     acts = _done_activities(row, current if this_week else previous) if row else []
     return {**item, "row": row, "activities": acts} if acts else None
 
 
-def due(current: list[dict] | None, previous: list[dict] | None) -> dict | None:
+def due(current: list[dict] | None, previous: list[dict] | None,
+        fetch_failed: bool = False) -> dict | None:
     """The one check-in Today should show, stored or still to be made.
 
     `current` and `previous` are this and last plan week's activities, or None
-    when unknown: nothing new is made from unknown activities.
+    when unknown: nothing new is made from unknown activities. While this
+    week's fetch is failing (`current` is then the saved records) no new session
+    check-in is offered, as its laps can't be fetched.
 
     Today's session first, then the weekly brief on the day it is made, then
     yesterday's session and last the older brief, both until a run is recorded
@@ -183,7 +188,7 @@ def due(current: list[dict] | None, previous: list[dict] | None) -> dict | None:
     week_start = week_bounds(False)[0]
     yesterday = today - timedelta(days=1)
 
-    found = _session_item(today, current, previous)
+    found = _session_item(today, current, previous, fetch_failed)
     if found:
         return found
 
@@ -202,7 +207,7 @@ def due(current: list[dict] | None, previous: list[dict] | None) -> dict | None:
                     for a in current or [])
     if run_today:
         return None
-    found = _session_item(yesterday, current, previous)
+    found = _session_item(yesterday, current, previous, fetch_failed)
     if found:
         return found
     if record and record.get("made_on") == yesterday.isoformat():
@@ -467,13 +472,14 @@ def _refreshed(item: dict, current, previous) -> dict:
     return {**item, "row": row, "activities": acts} if acts else item
 
 
-def run(action: str | None, current: list[dict] | None, previous: list[dict] | None) -> dict | None:
+def run(action: str | None, current: list[dict] | None, previous: list[dict] | None,
+        fetch_failed: bool = False) -> dict | None:
     """Today's check-in. `action`: None only reads; "auto" (a Today load) makes
     a due one in Auto mode; "generate" (a button) makes or remakes it."""
     setting = mode()
     if setting == "off":
         return None
-    item = due(current, previous)
+    item = due(current, previous, fetch_failed)
     if not item:
         return None
     limit = None
@@ -481,7 +487,9 @@ def run(action: str | None, current: list[dict] | None, previous: list[dict] | N
         _wait_for_other()  # another request is writing it: answer with the result
     elif action == "generate":
         # A button press is one call.
-        item = _refreshed(item, current, previous) if item["record"] else item
+        # Without laps a session check-in is rewritten from its stored input.
+        if item["record"] and not (fetch_failed and item["kind"] == "session"):
+            item = _refreshed(item, current, previous)
         limit = _generate(item, attempts=1, automatic=False)
     elif action == "auto" and setting == "auto" and not item["record"]:
         limit = _generate(item, attempts=AUTO_ATTEMPTS, automatic=True)

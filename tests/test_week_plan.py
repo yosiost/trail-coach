@@ -96,7 +96,7 @@ def test_only_the_first_session_today_is_the_hero():
         let lastWeekData, html;
         const titleEl = {{}}, rangeEl = {{}}, summaryEl = {{}};
         const daysEl = {{ set innerHTML(v) {{ html = v; }} }};
-        const weekTiles = () => "", actualLine = () => "";
+        const weekTiles = () => "", actualLine = () => "", outageLine = () => "";
         {_between("const given =", "function actualLine(")}
         {_between("function weekDay(", "function setDetailView(")}
         renderWeek({{ week_num: "W1", rows: {json.dumps(rows)} }});

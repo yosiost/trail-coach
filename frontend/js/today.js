@@ -154,52 +154,69 @@ function dayName(iso, today) {
   return { "-1": "Yesterday", "0": "Today", "1": "Tomorrow" }[days] || fmtDay(iso);
 }
 
-function heroCard(next, today) {
+function heroCard(next, today, source) {
   const s = next.session;
   return `<div class="td-hero">
     <div class="td-label">Next · ${dayName(next.date, today)}</div>
     <h2 dir="auto">${escHtml(s.session)}</h2>
     <p>${escHtml(sessionFacts(s))}</p>
-    ${s.notes ? `<p dir="auto">${escHtml(s.notes)}</p>` : ""}${ELEVATION}
+    ${s.notes ? `<p dir="auto">${escHtml(s.notes)}</p>` : ""}
+    ${s.status === "unchecked" ? `<p>${uncheckedText(source)}</p>` : ""}${ELEVATION}
   </div>`;
 }
 
-function sessionRow(when, title, facts, status, notes) {
+function sessionRow(when, title, facts, status, notes, source) {
   const colour = { done: "normal", missed: "off" }[status];
+  const word = status === "unchecked" ? uncheckedText(source) : status;
   return `<div class="td-card td-row">
     <div class="td-head"><span class="td-label">${when}</span>${
-      status ? `<span class="td-light status-${colour}">${status}</span>` : ""}</div>
+      status ? `<span class="td-light${colour ? ` status-${colour}` : ""}">${word}</span>` : ""}</div>
     <div class="td-title" dir="auto">${escHtml(title)}</div>
     ${facts ? `<div class="td-sub">${escHtml(facts)}</div>` : ""}
     ${notes ? `<div class="td-sub" dir="auto">${escHtml(notes)}</div>` : ""}
   </div>`;
 }
 
+// What to say when activities couldn't be fetched and saved ones are shown. A
+// message the athlete can act on (rejected key, permission) is kept.
+function outageLine(error, asOf, source) {
+  if (!asOf) return error || "";
+  const name = source === "strava" ? "Strava" : "Garmin";
+  const passing = /temporarily unavailable|rate limit/i.test(error || "");
+  return `${passing || !error ? `${name} unavailable` : error}. Showing activities as of ${asOf}.`;
+}
+
+function uncheckedText(source) {
+  return `Couldn't check ${source === "strava" ? "Strava" : "Garmin"}`;
+}
+
 // Every session of a day except the one on the hero card; says when there is none.
-function dayRows(plan, today, next) {
+function dayRows(plan, today, next, source) {
   const when = dayName(plan.date, today);
   if (!plan.has_plan) return sessionRow(when, "No plan for this week.", "", null);
   if (!plan.sessions.length) return sessionRow(when, "Rest day", "", null);
   const hero = next && next.date === plan.date
     ? plan.sessions.findIndex(s => s.session === next.session.session && s.status !== "done") : -1;
   return plan.sessions.filter((_, i) => i !== hero)
-    .map(s => sessionRow(when, s.session, sessionFacts(s), s.status, s.notes)).join("");
+    .map(s => sessionRow(when, s.session, sessionFacts(s), s.status, s.notes, source)).join("");
 }
 
 // What was run yesterday, and any planned session that was missed.
 function yesterdayRows(data, today) {
   const runs = data.yesterday;
   const when = dayName(data.plan.yesterday.date, today);  // a cached copy may be older
-  if (runs == null) {
+  if (runs == null && !data.yesterday_unchecked) {
     const why = data.activity_source === "none" ? "No activity source connected." : (data.activity_error || "Couldn't load activities.");
     return sessionRow(when, why, "", null);
   }
-  const rows = runs.map(r => sessionRow(when, r.name,
+  const rows = (runs || []).map(r => sessionRow(when, r.name,
     `${r.distance_km} km · ${fmtMinutes(r.duration_min)} h · ${r.elev_gain_m} m↑`, "done"));
   // With no run to show, a completed yoga or strength session gets its own row.
-  data.plan.yesterday.sessions.filter(s => s.status === "missed" || (s.status === "done" && !runs.length))
-    .forEach(s => rows.push(sessionRow(when, s.session, sessionFacts(s), s.status)));
-  return rows.join("") || sessionRow(when, "No runs recorded.", "", null);
+  data.plan.yesterday.sessions.filter(s => s.status === "missed" || s.status === "unchecked"
+      || (s.status === "done" && !(runs || []).length))
+    .forEach(s => rows.push(sessionRow(when, s.session, sessionFacts(s), s.status, "", data.activity_source)));
+  return rows.join("") || sessionRow(when,
+    runs == null ? `${uncheckedText(data.activity_source)}.` : "No runs recorded.", "", null);
 }
 
 function weekTable(week) {
@@ -247,16 +264,19 @@ function paintToday() {
         ? `<p class="td-note">No sleep, HRV or resting HR readings from Garmin yet.</p>` : "");
   const next = data.next && data.next.date >= today ? data.next : null;
   // Rows for today and tomorrow. A day whose only session is on the hero adds none.
-  const rows = dayRows(plan.today, today, next) + dayRows(plan.tomorrow, today, next);
+  const source = data.activity_source;
+  const rows = dayRows(plan.today, today, next, source) + dayRows(plan.tomorrow, today, next, source);
+  const outage = data.activity_as_of ? outageLine(data.activity_error, data.activity_as_of, source) : "";
 
   body.innerHTML = `
     ${todayHeader(data)}${staleLine("today", savedAt, todayFailed)}
+    ${outage ? `<p class="td-note">${escHtml(outage)}</p>` : ""}
     <div id="td-checkin"></div>
     ${wellnessNote(wellness)}${cards}
-    ${next ? heroCard(next, today) : ""}
+    ${next ? heroCard(next, today, source) : ""}
     <h3>Sessions</h3>${rows}${yesterdayRows(data, today)}
     ${weekOf(today, data.week.start) === weekOf(data.today, data.week.start) ? `<h3>This week</h3>
-    ${data.activity_error ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
+    ${data.activity_error && !outage ? `<p class="td-note">${escHtml(data.activity_error)}</p>` : ""}
     ${weekTable(data.week)}` : ""}`;
   if (wellness.has_data) TODAY_METRICS.forEach(([key]) => metricChart(key, recovery.metrics[key], recovery.night));
   paintCheckin();  // checkin.js

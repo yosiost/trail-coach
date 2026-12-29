@@ -31,7 +31,7 @@ from api import today as today_view
 from api import wellness
 from api import checkins
 from api import session_types
-from api import garmin_errors
+from api import activity_log, garmin_errors
 from api import turns
 from api.auth import login_required, init_auth
 from api.athlete_time import DEFAULT_ATHLETE_TZ, get_athlete_timezone_name, athlete_today
@@ -328,28 +328,42 @@ def today_dashboard():
             wellness.seed_demo(today)
 
         current = history = None
+        current_error = history_error = None
+        as_of = None
         errors = []
         if source != "none":
             if _activity_cache.get("week_start") == start.isoformat():
-                current = None if _activity_cache.get("fetch_failed") else _activity_cache.get("this_week")
-                errors.append(_activity_cache.get("fetch_error"))
+                current = _activity_cache.get("this_week")
+                current_error = _activity_cache.get("fetch_error")
             else:
-                activities, err = _range_activities(start, end)
-                current = None if err else activities
-                errors.append(err)
-            activities, err = _range_activities(
-                start - timedelta(weeks=today_view.AVERAGE_WEEKS), start - timedelta(days=1))
-            history = None if err else activities
-            errors.append(err)
+                current, current_error = _range_activities(start, end)
+            history_start = start - timedelta(weeks=today_view.AVERAGE_WEEKS)
+            history, history_error = _range_activities(history_start, start - timedelta(days=1))
+            errors += [current_error, history_error]
+            # A failed fetch shows what was last saved. The 4-week average stays
+            # unknown: a partly saved month would read as a light one.
+            if current_error:
+                current, as_of = activity_log.last_known(source, start, end)
+            if history_error:
+                history = None
 
         since = today - timedelta(days=wellness.HISTORY_NIGHTS - 1)
         rows = get_wellness(since.isoformat(), today.isoformat())
         state = wellness.sync_state() if source == "garmin" else {}
 
-        today_plan = today_view.with_status(today_view.day_plan(today, start), current)
+        today_plan = today_view.with_status(today_view.day_plan(today, start), current,
+                                            failed=bool(current_error))
         run_done = today_view.run_done(today_plan, current or [])
         yesterday = today - timedelta(days=1)
-        yesterday_source = current if yesterday >= start else history
+        if yesterday >= start:
+            yesterday_source, yesterday_failed = current, bool(current_error)
+        else:
+            yesterday_source, yesterday_failed = history, bool(history_error)
+            if yesterday_failed:
+                yesterday_source, saved_at = activity_log.last_known(
+                    source, start - timedelta(days=7), start - timedelta(days=1))
+                as_of = as_of or saved_at
+        ran = None if yesterday_source is None else today_view.yesterday_runs(today, yesterday_source)
         recovery = wellness.recovery_view(rows, today)
         goal = get_active_goal()
         return jsonify({
@@ -370,30 +384,37 @@ def today_dashboard():
                 "tomorrow": today_view.day_plan(today + timedelta(days=1), start),
                 "run_done": run_done,
                 "yesterday": today_view.with_status(
-                    today_view.day_plan(yesterday, start), yesterday_source, past=True),
+                    today_view.day_plan(yesterday, start), yesterday_source, past=True,
+                    failed=yesterday_failed),
             },
-            "yesterday": None if yesterday_source is None
-                         else today_view.yesterday_runs(today, yesterday_source),
+            # None: unknown. After a failed fetch, no saved run is not "no run".
+            "yesterday": None if yesterday_failed and not ran else ran,
+            "yesterday_unchecked": yesterday_failed,
             "week": today_view.week_totals(start, current, history),
             "activity_source": source,
             "activity_error": next((e for e in errors if e), None),
+            "activity_as_of": as_of,
         })
     except Exception as e:
         logging.exception("today endpoint failed: %s", e)
         return jsonify({"error": str(e)}), 500
 
 
-def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None]:
-    """This and last plan week's activities, None when they can't be known."""
+def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None, bool]:
+    """This and last plan week's activities, None when they can't be known, and
+    whether this week's fetch is failing."""
     _refresh_if_stale()
     start, end = week_bounds(False)
     if _activity_cache.get("week_start") == start.isoformat():
-        current = None if _activity_cache.get("fetch_failed") else _activity_cache.get("this_week")
+        current, err = _activity_cache.get("this_week"), _activity_cache.get("fetch_error")
     else:
         current, err = _range_activities(start, end)
-        current = None if err else current
+    failed = bool(err)
+    if failed:  # what was last saved; nothing saved is unknown
+        current = activity_log.last_known(activity_source(), start, end)[0]
+    # No saved stand-in for last week: the brief would call unsaved sessions missed.
     previous, err = _range_activities(start - timedelta(days=7), start - timedelta(days=1))
-    return current, None if err else previous
+    return current, None if err else previous, failed
 
 
 def _checkin_response(action: str | None):
@@ -933,6 +954,10 @@ def build_context() -> str:
         if week["activities_unknown"]:
             lines.append(f"Completed activities are unavailable ({week['garmin_error']}). "
                          "Do not treat any session as missed or the done totals as real.")
+        elif week["activities_as_of"]:
+            lines.append(f"Activities could not be fetched ({week['garmin_error']}); these are the ones "
+                         f"saved at {week['activities_as_of']}. A session without one may have been "
+                         "done since: do not treat it as missed.")
         lines.append(f"Current week: {week['week_num']} · {week['phase']} · {week['week_label']}")
         s = week["summary"]
         lines.append(f"Week progress: {s['done_km']}/{s['plan_km']} km, {s['done_vert']}/{s['plan_vert']}m↑ ({s['pct']}%)")

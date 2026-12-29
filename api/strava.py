@@ -13,7 +13,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from api import activity_types
+from api import activity_log, activity_types
 from api.db import (
     get_plan_overrides, set_plan_overrides, get_config_blob, set_config_blob,
     get_race_config_blob, set_race_config_blob, get_active_race_id,
@@ -158,10 +158,19 @@ def activity_source() -> str:
 
 
 def fetch_activities(start: date, end: date) -> tuple[list[dict], str | None]:
-    if activity_source() == "garmin":
+    """The source's activities dated start..end. A successful fetch is recorded."""
+    source = activity_source()
+    if source == "garmin":
         from api import garmin_personal
-        return garmin_personal.fetch_activities(start, end)
-    return _fetch_strava_activities(start, end)
+        activities, error = garmin_personal.fetch_activities(start, end)
+    else:
+        activities, error = _fetch_strava_activities(start, end)
+    if source != "none" and not error:
+        try:
+            activity_log.save(source, start, end, activities, read_plan(start, end))
+        except Exception as e:
+            logging.exception("could not record activities: %s", e)
+    return activities, error
 
 
 def _fetch_strava_activities(start: date, end: date) -> tuple[list[dict], str | None]:
@@ -308,6 +317,13 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         activities, error = fetch_activities(start, end)
         unknown = bool(error)
 
+    # A failed fetch never takes back what was done: show what was last saved.
+    failed = unknown or bool(error)
+    as_of = None
+    if failed:
+        saved, as_of = activity_log.last_known(activity_source(), start, end)
+        activities, unknown = saved or [], saved is None
+
     act_map: dict[str, list] = {}
     for a in activities:
         act_map.setdefault(a["date"], []).append(a)
@@ -336,7 +352,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
             if any(a["counts"] for a in day_acts):
                 status = "done"
             elif d < today:
-                status = "unknown" if unknown else "missed"
+                status = "unknown" if failed else "missed"
             elif d == today:
                 status = "today"
             else:
@@ -358,6 +374,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
             "planned_zone": s["zone"],
             "notes":        s["notes"],
             "status":       status,
+            "unchecked":    failed and status in ("today", "unknown"),
             "actuals":      day_acts,
             "actual":       day_acts[0] if day_acts else None,
         })
@@ -382,6 +399,7 @@ def get_this_week(next_week: bool = False, injected_activities: list | None = No
         "rows":         rows,
         "garmin_error": error,  # key kept for frontend compatibility
         "activities_unknown": unknown,
+        "activities_as_of": as_of,
         "source":       activity_source(),  # labels the Actual column's links
         "totals": totals,
         "summary": {

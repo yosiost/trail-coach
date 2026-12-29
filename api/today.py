@@ -122,19 +122,22 @@ def verdict(metrics: dict, plan: dict) -> dict:
     return answer("Good to go.", "Nothing in your recovery is worse than normal.")
 
 
-def with_status(plan: dict, activities: list[dict] | None, past: bool = False) -> dict:
+def with_status(plan: dict, activities: list[dict] | None, past: bool = False,
+                failed: bool = False) -> dict:
     """Mark each session done (an activity of its sport that day) or, on a past
-    day, missed. Unknown activities (None) give neither."""
+    day, missed. Unknown activities (None) give neither. After a `failed` fetch
+    `activities` are the saved ones, and a session without one is unchecked."""
     sessions = []
     for s in plan["sessions"]:
         status = None
-        if activities is not None:
-            if any(a.get("date") == plan["date"]
-                   and activity_types.matches_session(a.get("type", ""), s["session"])
-                   for a in activities):
-                status = "done"
-            elif past:
-                status = "missed"
+        if any(a.get("date") == plan["date"]
+               and activity_types.matches_session(a.get("type", ""), s["session"])
+               for a in activities or []):
+            status = "done"
+        elif failed:
+            status = "unchecked"
+        elif activities is not None and past:
+            status = "missed"
         sessions.append({**s, "status": status})
     return {**plan, "sessions": sessions}
 
