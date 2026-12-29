@@ -63,7 +63,7 @@ function savedType(day) {
 }
 
 async function fillTypes() {
-  const request = typesRequest, fill = typesEl("-fill");
+  const request = ++typesRequest, fill = typesEl("-fill");  // a status load still running is now stale
   typesBusy = fill.disabled = true;
   sayTypes("Reading your plan…");
   try {

@@ -275,6 +275,30 @@ def test_c7_admin_that_fails_to_load_offers_retry(open_app):
     assert error.count() == 0
 
 
+def test_admin_drops_a_status_answer_that_arrives_during_the_preview(open_app):
+    page, errors = open_app(390)
+    status, preview = [], []
+    hold_status = False
+    page.route("**/api/session-types", lambda route: status.append(route) if hold_status
+               else route.fulfill(json={"pending": 2}))
+    page.route("**/api/session-types/preview", preview.append)
+    show(page, "admin")
+    hold_status = True
+    show(page, "more")
+    show(page, "admin")  # the return visit asks for the status again
+    page.get_by_role("button", name="Fill session types").click()
+    page.wait_for_timeout(200)
+    status[0].fulfill(json={"pending": 2})
+    page.wait_for_timeout(500)
+    assert page.locator("#admin-types-fill").is_disabled()
+    assert page.locator("#admin-types-status").inner_text() == "Reading your plan…"
+    assert len(preview) == 1
+    preview[0].fulfill(json=PREVIEW)
+    page.wait_for_timeout(500)
+    assert page.locator("#admin-types-list select").count() == len(PREVIEW["days"])
+    assert errors == []
+
+
 def test_admin_drops_a_preview_from_before_a_race_switch(open_app):
     page, errors = open_app(390)
     held = []
