@@ -315,3 +315,40 @@ def test_admin_drops_a_preview_from_before_a_race_switch(open_app):
     assert page.locator("#admin-types-list select").count() == 0
     assert page.get_by_role("button", name="Fill session types").is_enabled()
     assert errors == []
+
+
+def test_rewrite_asks_first_and_stops_at_the_cap(open_app):
+    """The check-in and the model call are faked: the server is shared."""
+    page, errors = open_app(390)
+    tile = page.locator(".td-checkin")
+    tile.get_by_text("Last week you ran").wait_for()
+
+    def view(text, left):
+        return {"checkin": {"kind": "session", "key": "k", "date": "2025-01-15", "state": "ready",
+                            "text": text, "notice": None, "rewrites_left": left, "day_cap": 2},
+                "today": "2025-01-15"}
+
+    posts = []
+
+    def handle(route):
+        if route.request.method == "POST":
+            posts.append(route.request.post_data_json)
+            route.fulfill(json=view("The new text.", 0))
+        else:
+            route.fulfill(json=view("The old text.", 1))
+
+    page.route("**/api/checkin", handle)
+    page.evaluate("() => loadCheckin()")
+    tile.get_by_text("Writes a new check-in from the same data.").wait_for()
+    assert tile.get_by_text("Opens a chat about this session. Same chat each time.").is_visible()
+    tile.get_by_role("button", name="Rewrite").click()
+    tile.get_by_text("Write this check-in again? Uses 1 of today's 2.").wait_for()
+    tile.get_by_role("button", name="Cancel").click()
+    assert not posts and tile.get_by_text("The old text.").is_visible()
+    tile.get_by_role("button", name="Rewrite").click()
+    tile.get_by_role("button", name="Rewrite").click()
+    tile.get_by_text("The new text.").wait_for()
+    assert posts == [{"action": "generate"}]
+    assert tile.get_by_role("button", name="Rewrite").is_disabled()
+    assert tile.get_by_text("No rewrites left today").is_visible()
+    assert errors == []

@@ -36,6 +36,7 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 
 ## Chat
 - **C15** Replies stream; Markdown renders; Send is the only orange element.
+- **C27** "Talk to the coach" on a check-in opens the same chat each time, and the check-in is at most 4 sentences plus one question. `[auto]` `tests/test_checkins.py::test_talk_to_the_coach_opens_the_same_chat`, `::test_the_stored_check_in_is_the_trimmed_reply`
 
 ## Race and course
 - **C16** Every checkpoint cutoff shows on the course chart and in the race table (Lakeside, #59). `[auto]` `tests/browser/test_ui.py::test_c16_every_cutoff_on_course_chart`, `::test_c16_every_cutoff_in_race_table`

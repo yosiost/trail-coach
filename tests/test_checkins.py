@@ -459,3 +459,66 @@ def test_an_imported_plan_without_the_column_still_reads(app):
     db.set_race_config_blob("plan_csv", "Week,Date,Phase,Session,HR_Zone\nW1,2025-01-16,Base,Tempo,Z3\n")
     assert strava.read_plan(TODAY, TODAY)[0]["type"] == ""
     assert checkins.is_quality(strava.read_plan(TODAY, TODAY)[0])
+
+
+# ── #86: one chat per check-in, rewrites, length ────────────────────────────
+
+def _talk(app, view):
+    return app.client.post("/api/checkin/chat", json={"key": view["key"]}).get_json()["session_id"]
+
+
+def test_talk_to_the_coach_opens_the_same_chat(app):
+    _weekly_done(app)
+    view = app.post()
+    first = _talk(app, view)
+    assert _talk(app, view) == first
+    assert [s["id"] for s in app.client.get("/api/sessions").get_json()] == [first]
+
+
+def test_a_deleted_chat_is_replaced(app):
+    _weekly_done(app)
+    view = app.post()
+    first = _talk(app, view)
+    app.client.delete(f"/api/sessions/{first}")
+    second = _talk(app, view)
+    assert second != first and _talk(app, view) == second
+    assert checkins.chat_seed(second) and checkins.chat_seed(first) is None
+
+
+def test_a_rewrite_keeps_the_chat_and_counts_down_to_the_cap(app):
+    _weekly_done(app)
+    db_day = f"checkin_day:{app.today.isoformat()}"
+    for n in (1, 2):  # the brief was made on another day
+        db.delete_config_blob(f"{db_day}:{n}")
+    view = app.post()
+    assert view["rewrites_left"] == 1 and view["day_cap"] == 2
+    chat = _talk(app, view)
+    rewritten = app.post("generate")
+    assert rewritten["text"] != view["text"] and rewritten["rewrites_left"] == 0
+    assert _talk(app, rewritten) == chat
+    calls = app.model.calls
+    refused = app.post("generate")
+    assert app.model.calls == calls and refused["text"] == rewritten["text"]
+
+
+@pytest.mark.parametrize("reply, kept", [
+    ("One. Two. Three. Four. Five. Six. Seven. Eight.", "One. Two. Three. Four."),
+    ("One. Two. Three. Four. Five. How did it feel? Sleep well?",
+     "One. Two. Three. Four. How did it feel?"),
+    ("Good. How was it? Next. And your legs? Done.", "Good. How was it? Next. Done."),
+    ("You ran 9.5 km, e.g. Tuesday. Pace held at approx. 5 min. Nice! Rest. Extra.",
+     "You ran 9.5 km, e.g. Tuesday. Pace held at approx. 5 min. Nice! Rest."),
+    ("One.\n\nTwo.\nThree. Four.\n\nFive.", "One.\n\nTwo.\nThree. Four."),
+    ("רצת טוב. הקצב נשמר. איך הרגשת?", "רצת טוב. הקצב נשמר. איך הרגשת?"),
+    ("All went to plan.", "All went to plan."),
+])
+def test_long_replies_are_trimmed_to_whole_sentences(reply, kept):
+    assert checkins.trim(reply) == kept
+
+
+def test_the_stored_check_in_is_the_trimmed_reply(app, monkeypatch):
+    _weekly_done(app)
+    long = "One. Two. Three. Four. Five. Six?  Seven? Eight."
+    monkeypatch.setattr(llm, "completion", lambda *a, **k: SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=long))], usage=None))
+    assert app.post()["text"] == "One. Two. Three. Four. Six?"

@@ -24,7 +24,7 @@ from api import chat as chat_mod
 from api import today as today_view
 from api.athlete_time import athlete_today
 from api.db import (
-    delete_config_blob, get_active_race_id, get_athlete_references, get_coach_notes,
+    delete_config_blob, delete_session, get_active_race_id, get_session, get_athlete_references, get_coach_notes,
     get_config_blob, insert_config_blob, replace_config_blob, set_config_blob,
 )
 from api.strava import read_plan, week_bounds
@@ -136,7 +136,44 @@ def load(key: str) -> dict | None:
 
 
 def _save(key: str, record: dict) -> None:
+    # A rewrite keeps the chat, even one opened while it was being written.
+    chat_id = (load(key) or {}).get("chat_id")
+    if chat_id:
+        record = {**record, "chat_id": chat_id}
     set_config_blob(key, json.dumps(record))
+
+
+# ── Length ───────────────────────────────────────────────────────────────────
+
+MAX_SENTENCES = 4
+MAX_QUESTIONS = 1
+# End punctuation and space, unless the text goes on in lower case or the dot
+# belongs to an abbreviation or a list number; a blank line also ends one.
+_SENTENCE_END = re.compile(
+    r"""(?:(?<=[.!?…])|(?<=[.!?…]["'”)]))"""
+    r"""(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)(?<!approx\.)(?<!^\d\.)(\s+)(?![a-z\s])|(\n\s*\n)""",
+    re.MULTILINE)
+
+
+def trim(text: str) -> str:
+    """The first MAX_SENTENCES statements and the first question, in order.
+    Whole sentences only."""
+    parts = _SENTENCE_END.split(text.strip())
+    kept, statements, questions = [], 0, 0
+    gap = ""
+    for i in range(0, len(parts), 3):
+        sentence = parts[i]
+        if sentence.rstrip("\"'”)").endswith("?"):
+            questions += 1
+            keep = questions <= MAX_QUESTIONS
+        else:
+            statements += 1
+            keep = statements <= MAX_SENTENCES
+        if keep:
+            kept += [gap if kept else "", sentence]
+        if i + 1 < len(parts):
+            gap = parts[i + 1] or parts[i + 2]
+    return "".join(kept)
 
 
 # ── What is due ──────────────────────────────────────────────────────────────
@@ -278,13 +315,14 @@ def _week_input(previous: list[dict]) -> str:
 
 
 _SESSION_TASK = """Write a check-in on the session below, comparing the plan with what was done.
-- 2 to 4 short sentences: on target or not, and the one thing that matters most (for example pace fading across reps, effort above the planned zone, climbing too hard).
+- 2 to 4 short sentences, never more: on target or not, and the one thing that matters most (for example pace fading across reps, effort above the planned zone, climbing too hard).
 - If all went to plan, say so in one sentence and nothing more.
 - Judge pace and effort only from the lap data, never from whole-activity averages. If the data is totals per split type rather than single laps, claim nothing rep by rep.
-- You may end with one question, such as how hard a rep felt (RPE)."""
+- You may end with at most one question, such as how hard a rep felt (RPE)."""
 
 _WEEK_TASK = """Write the brief for the start of a training week.
-- 2 to 4 short sentences: last week planned against done (km, climbing, key sessions hit or missed), then what this week holds and why."""
+- 2 to 4 short sentences, never more: last week planned against done (km, climbing, key sessions hit or missed), then what this week holds and why.
+- You may end with at most one question."""
 
 
 def _messages(kind: str, data: str) -> list[dict]:
@@ -367,7 +405,7 @@ def _call(kind: str, data: str, attempt: int) -> str:
         if not text:
             raise ValueError("the model returned no text")
         status = "ok"
-        return text
+        return trim(text)
     except Exception as e:
         error = type(e).__name__
         raise
@@ -433,6 +471,17 @@ def _generate(item: dict, attempts: int, automatic: bool) -> str | None:
         delete_config_blob(_LOCK_KEY, held)
 
 
+def _used(prefix: str, cap: int) -> int:
+    return sum(get_config_blob(f"{prefix}:{n}") is not None for n in range(1, cap + 1))
+
+
+def calls_left() -> int:
+    """Model calls the caps still allow today."""
+    day = _used(f"checkin_day:{athlete_today().isoformat()}", DAY_CAP)
+    week = _used(f"checkin_week:{week_bounds(False)[0].isoformat()}", WEEK_CAP)
+    return max(0, min(DAY_CAP - day, WEEK_CAP - week))
+
+
 # ── What Today shows ─────────────────────────────────────────────────────────
 
 def _view(item: dict, limit: str | None = None) -> dict | None:
@@ -454,7 +503,7 @@ def _view(item: dict, limit: str | None = None) -> dict | None:
     else:
         return None
     return {"kind": item["kind"], "key": item["key"], "date": item["date"], "state": state,
-            "text": text, "notice": notice}
+            "text": text, "notice": notice, "rewrites_left": calls_left(), "day_cap": DAY_CAP}
 
 
 def _refreshed(item: dict, current, previous) -> dict:
@@ -504,6 +553,28 @@ def seed_chat(session_id: str, record: dict) -> None:
         _SEED_PREFIX + session_id,
         f"## This chat follows your {what} of {_day_label(record['made_on'])}\n"
         f"The first message of this chat is what you wrote. You wrote it from:\n\n{record['context']}")
+
+
+def open_chat(key: str, create) -> str | None:
+    """The id of the chat for the check-in under `key`: the one it opened before
+    while that still exists, else `create(session_id, record)` makes one.
+    None without a check-in."""
+    for _ in range(3):  # two presses at once must end in one chat
+        record = load(key)
+        if not record or not record.get("text"):
+            return None
+        old = get_config_blob(key)
+        record = json.loads(old)
+        if record.get("chat_id") and get_session(record["chat_id"]):
+            return record["chat_id"]
+        session_id = uuid.uuid4().hex
+        seed_chat(session_id, record)
+        create(session_id, record)
+        if replace_config_blob(key, old, json.dumps({**record, "chat_id": session_id})):
+            return session_id
+        delete_session(session_id)
+        forget_chat(session_id)
+    raise RuntimeError("the check-in kept changing")
 
 
 def chat_seed(session_id) -> str | None:
