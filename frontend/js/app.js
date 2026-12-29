@@ -1026,7 +1026,8 @@ function actualLine(a) {
 }
 
 function weekDay(row, hero) {
-  const word = { done: "done", missed: "missed", rest: "rest", today: "today" }[row.status];
+  const word = row.unchecked ? uncheckedText(lastWeekData.source)
+    : { done: "done", missed: "missed", rest: "rest", today: "today" }[row.status];
   const colour = { done: "normal", missed: "off" }[row.status];
   const facts = [
     given(row.planned_km) ? `${row.planned_km} km` : "",
@@ -1071,11 +1072,12 @@ function weekTableRow(row, today) {
     given(row.planned_zone) ? row.planned_zone : "",
   ].filter(Boolean);
   const actuals = row.actuals || (row.actual ? [row.actual] : []);
-  const mark = {
+  let mark = {
     done: `<div class="wk-mark status-normal">✓ Done</div>`,
     missed: `<div class="wk-mark status-off">Missed</div>`,
     unknown: `<div class="wk-mark">Unknown</div>`,
   }[row.status] || "";
+  if (row.unchecked) mark = `<div class="wk-mark">${uncheckedText(lastWeekData.source)}</div>`;
   const [weekday, , date] = row.day.split(" ");
   // Name the sports only when a day's activities differ.
   const mixed = new Set(actuals.filter(a => a.counts !== false).map(a => a.label)).size > 1;
@@ -1102,8 +1104,9 @@ function renderWeek(data, note = "") {
   lastWeekData = data;
   const number = String(data.week_num).replace(/^W/i, "");
   titleEl.textContent = data.week_num ? `Week ${number} · ${data.phase}` : "No plan";
-  summaryEl.innerHTML = note + (data.garmin_error
-    ? `<p class="td-note status-off">${escHtml(data.garmin_error)}</p>` : "") + weekTiles(data);
+  const outage = outageLine(data.garmin_error, data.activities_as_of, data.source);
+  summaryEl.innerHTML = note + (outage
+    ? `<p class="td-note status-off">${escHtml(outage)}</p>` : "") + weekTiles(data);
   const next = data.rows.find(r => r.status === "today");  // one orange card per screen
   daysEl.innerHTML = !data.rows.length ? `<p class="td-note">No sessions planned this week.</p>`
     : detailView ? data.rows.map(r => weekDay(r, r === next)).join("")
