@@ -30,6 +30,7 @@ from api import planner
 from api import today as today_view
 from api import wellness
 from api import checkins
+from api import session_types
 from api import garmin_errors
 from api import turns
 from api.auth import login_required, init_auth
@@ -457,6 +458,41 @@ def checkin_mode_set():
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     return jsonify({"mode": checkins.mode()})
+
+
+@app.get("/api/session-types")
+@login_required
+def session_types_status():
+    """How many plan dates from today on have no Type. Never calls the model."""
+    return jsonify({"pending": len(session_types.pending())})
+
+
+@app.post("/api/session-types/preview")
+@login_required
+@rate_limited
+def session_types_preview():
+    """One model call proposing the missing types. Stores none of them."""
+    try:
+        return jsonify(session_types.preview())
+    except session_types.LimitReached as e:
+        return jsonify({"error": str(e)}), 429
+    except Exception as e:
+        logging.warning("session type preview failed: %s", type(e).__name__)
+        message = str(e) if isinstance(e, ValueError) else "Couldn't get session types. Try again."
+        return jsonify({"error": message}), 502
+
+
+@app.post("/api/session-types")
+@login_required
+def session_types_save():
+    body = request.get_json(silent=True) or {}
+    try:
+        written = session_types.save(body.get("race_id"), body.get("days"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _invalidate_context_cache()
+    return jsonify({"saved": len(written), "written": written,
+                    "pending": len(session_types.pending())})
 
 
 @app.get("/api/plan")

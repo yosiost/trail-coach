@@ -5,7 +5,7 @@ from conftest import WIDTHS
 from serve import ACTIVITIES
 
 PANELS = ["today", "chat", "week", "plan", "race", "profile", "course", "trails",
-          "progress", "settings", "more"]
+          "progress", "settings", "admin", "more"]
 
 # Nothing may be wider than its box: not the page, not a scroller, and not a box
 # that clips (the panels do, so too-wide content is cut off rather than scrolled).
@@ -197,4 +197,121 @@ def test_check_in_read_as_pending_is_followed_up(open_app):
     page.evaluate("() => loadCheckin()")
     tile.get_by_text("Last week you ran").wait_for()
     assert tile.get_by_text("Writing your check-in").count() == 0
+    assert errors == []
+
+
+# The model and the save are faked in these: the server is shared with other tests.
+TYPE_DAYS = [{"date": "2025-01-16", "session": "Hill repeats 8x60 s on the long northern climb",
+              "type": "quality", "unsure": True},
+             {"date": "2025-01-18", "session": "Long trail run", "type": "", "unsure": True}]
+PREVIEW = {"race_id": 1, "days": TYPE_DAYS}
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_admin_fills_session_types_after_a_preview(open_app, width):
+    page, errors = open_app(width)
+    saved = []
+
+    def types(route):
+        if route.request.method == "GET":
+            return route.fulfill(json={"pending": 2})
+        saved.append(route.request.post_data_json)
+        written = [{"date": TYPE_DAYS[0]["date"], "session": TYPE_DAYS[0]["session"], "type": "easy"}]
+        route.fulfill(json={"saved": 1, "written": written, "pending": 1})
+
+    page.route("**/api/session-types", types)
+    page.route("**/api/session-types/preview", lambda route: route.fulfill(json=PREVIEW))
+    show(page, "more")
+    page.get_by_role("button", name="Admin").click()
+    fill = page.get_by_role("button", name="Fill session types")
+    fill.click()
+    selects = page.locator("#admin-types-list select")
+    selects.first.wait_for()
+    assert selects.count() == 2
+    assert page.locator(".types-unsure").count() == 1  # the other row says "No type"
+    assert [selects.nth(i).input_value() for i in range(2)] == ["quality", ""]
+    assert not page.evaluate(OVERFLOWING)
+
+    page.get_by_role("button", name="Cancel").click()
+    assert selects.count() == 0 and not saved
+
+    fill.click()
+    selects.first.wait_for()
+    selects.nth(0).select_option("easy")
+    show(page, "more")
+    show(page, "admin")  # coming back keeps the unsaved preview
+    assert selects.nth(0).input_value() == "easy"
+    page.get_by_role("button", name="Save types").click()
+    page.get_by_text("Saved 1 day ✓").wait_for()
+    assert page.locator("#admin-types-list li").all_inner_texts() == [
+        "THU, JAN 16\nHill repeats 8x60 s on the long northern climb\nEasy"]
+    assert not page.evaluate(OVERFLOWING)
+    assert saved == [{"race_id": 1, "days": [
+        {"date": d["date"], "session": d["session"], "type": t}
+        for d, t in zip(TYPE_DAYS, ["easy", ""])]}]
+    assert errors == []
+
+
+def test_admin_with_nothing_to_fill_has_no_button(open_app):
+    page, errors = open_app(390)
+    page.route("**/api/session-types", lambda route: route.fulfill(json={"pending": 0}))
+    show(page, "admin")
+    page.get_by_text("Every session has a type.").wait_for()
+    assert not page.locator("#admin-types-fill").is_visible()
+    assert errors == []
+
+
+def test_c7_admin_that_fails_to_load_offers_retry(open_app):
+    page, _ = open_app(390)
+    page.route("**/api/session-types", lambda route: route.fulfill(status=500, json={"error": "down"}))
+    page.evaluate("switchPanel('admin')")
+    error = page.locator("#admin-error .load-error")
+    error.wait_for(timeout=15000)
+    assert not page.locator("#admin-types").is_visible()
+    page.unroute("**/api/session-types")
+    page.route("**/api/session-types", lambda route: route.fulfill(json={"pending": 1}))
+    error.get_by_role("button", name="Retry").click()
+    page.get_by_role("button", name="Fill session types").wait_for()
+    assert error.count() == 0
+
+
+def test_admin_drops_a_status_answer_that_arrives_during_the_preview(open_app):
+    page, errors = open_app(390)
+    status, preview = [], []
+    hold_status = False
+    page.route("**/api/session-types", lambda route: status.append(route) if hold_status
+               else route.fulfill(json={"pending": 2}))
+    page.route("**/api/session-types/preview", preview.append)
+    show(page, "admin")
+    hold_status = True
+    show(page, "more")
+    show(page, "admin")  # the return visit asks for the status again
+    page.get_by_role("button", name="Fill session types").click()
+    page.wait_for_timeout(200)
+    status[0].fulfill(json={"pending": 2})
+    page.wait_for_timeout(500)
+    assert page.locator("#admin-types-fill").is_disabled()
+    assert page.locator("#admin-types-status").inner_text() == "Reading your plan…"
+    assert len(preview) == 1
+    preview[0].fulfill(json=PREVIEW)
+    page.wait_for_timeout(500)
+    assert page.locator("#admin-types-list select").count() == len(PREVIEW["days"])
+    assert errors == []
+
+
+def test_admin_drops_a_preview_from_before_a_race_switch(open_app):
+    page, errors = open_app(390)
+    held = []
+    page.route("**/api/session-types", lambda route: route.fulfill(json={"pending": 2}))
+    page.route("**/api/session-types/preview", held.append)
+    show(page, "admin")
+    page.get_by_role("button", name="Fill session types").click()
+    page.wait_for_timeout(200)
+    page.evaluate("reloadForActiveRace()")
+    page.wait_for_load_state("domcontentloaded")
+    page.wait_for_timeout(500)
+    held[0].fulfill(json=PREVIEW)
+    page.wait_for_timeout(500)
+    assert page.locator("#admin-types-list select").count() == 0
+    assert page.get_by_role("button", name="Fill session types").is_enabled()
     assert errors == []
