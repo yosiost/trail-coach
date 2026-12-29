@@ -182,3 +182,19 @@ def test_check_in_tile_and_talk_to_the_coach(open_app):
     page.locator("#panel-chat.active").get_by_text("Last week you ran").wait_for()
     assert [url.rsplit("/", 2)[-2:] for url in posts] == [["checkin", "chat"]]
     assert errors == []
+
+
+def test_check_in_read_as_pending_is_followed_up(open_app):
+    """A reload while a check-in is being written must not leave the tile on
+    "Writing…"."""
+    page, errors = open_app(390)
+    tile = page.locator(".td-checkin")
+    tile.get_by_text("Last week you ran").wait_for()
+    pending = {"checkin": {"kind": "week", "key": "k", "date": "2025-01-12", "state": "pending",
+                           "text": "", "notice": None}, "today": "2025-01-15"}
+    page.route("**/api/checkin", lambda route: route.fulfill(json=pending)
+               if route.request.method == "GET" else route.continue_())
+    page.evaluate("() => loadCheckin()")
+    tile.get_by_text("Last week you ran").wait_for()
+    assert tile.get_by_text("Writing your check-in").count() == 0
+    assert errors == []

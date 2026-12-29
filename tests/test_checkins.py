@@ -9,7 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 import server
-from api import athlete_time, chat as chat_mod, checkins, db, llm, planner, strava
+from api import athlete_time, chat as chat_mod, checkins, db, garmin_personal, llm, planner, strava
+
+REAL_ACTIVITY_LAPS = chat_mod._activity_laps
 
 # Sunday-start weeks. Today is Thursday of the week of Jan 12.
 TODAY = date(2025, 1, 16)
@@ -57,7 +59,8 @@ def app(monkeypatch):
     monkeypatch.setattr(server, "fetch_activities", lambda start, end: (
         [a for a in state.activities if start.isoformat() <= a["date"] <= end.isoformat()], None))
     monkeypatch.setattr(server, "_save_cache", lambda data: None)
-    monkeypatch.setattr(chat_mod, "_handle_get_activity_laps", lambda activity_id: state.laps)
+    monkeypatch.setattr(chat_mod, "_activity_laps",
+                        lambda activity_id: (state.laps, state.laps.startswith("Lap data")))
     state.model = Model()
     monkeypatch.setattr(llm, "completion", state.model)
     server._activity_cache.clear()
@@ -101,6 +104,37 @@ def _keys(week_start):
 
 def test_c24_key_sessions_are_the_quality_session_and_the_long_run(app):
     assert _keys(date(2025, 1, 12)) == {"2025-01-16", "2025-01-18"}
+
+
+def _row(day, session="Run", km="", duration="", kind=""):
+    return {"date": day, "session": session, "km": km, "duration": duration, "zone": "", "type": kind}
+
+
+@pytest.mark.parametrize("rows,long_day", [
+    # Typed long and planned by time: not the easy run that has a distance.
+    ([_row("d1", "Easy run", km="8", kind="easy"), _row("d2", "Long run", duration="180", kind="long")], "d2"),
+    # The type wins over a bigger distance, and may be a hike.
+    ([_row("d1", km="20", kind="easy"), _row("d2", "Long hike", duration="240", kind="long")], "d2"),
+    # No types: by time when the week is planned by duration, or partly so.
+    ([_row("d1", duration="50"), _row("d2", duration="180")], "d2"),
+    ([_row("d1", km="8"), _row("d2", duration="180")], "d2"),
+    ([_row("d1", km="30"), _row("d2", duration="60")], "d1"),
+])
+def test_c24_the_long_run_of_a_week(rows, long_day):
+    assert set(checkins.key_sessions(rows)) == {long_day}
+
+
+@pytest.mark.parametrize("splits,calls", [([], 0), ([{
+    "label": "running", "count": 1, "distance_km": 10, "duration_min": 60, "pace_min_km": 6,
+    "elev_gain_m": 100, "elev_loss_m": 100, "avg_hr": 150, "zone": "Z3", "max_hr": 170}], 1)])
+def test_no_call_for_a_garmin_activity_without_splits(app, monkeypatch, splits, calls):
+    _weekly_done(app)
+    monkeypatch.setattr(chat_mod, "_activity_laps", REAL_ACTIVITY_LAPS)
+    monkeypatch.setattr(chat_mod, "activity_source", lambda: "garmin")
+    monkeypatch.setattr(garmin_personal, "fetch_activity_breakdown",
+                        lambda activity_id: {"splits": splits, "hr_zone_min": [1, 2, 3, 4, 5]})
+    app.post()
+    assert app.model.calls == calls
 
 
 @pytest.mark.parametrize("zone,expected", [
@@ -330,6 +364,35 @@ def test_c25_a_lock_left_behind_is_taken_over(app):
     stale = {"key": "x", "owner": "dead", "at": time.time() - checkins.LOCK_STALE_S - 1}
     db.set_config_blob("checkin_lock", json.dumps(stale))
     assert app.post()["state"] == "ready"
+
+
+@pytest.mark.parametrize("setting,action", [("auto", "auto"), ("auto", "generate"), ("on_demand", "auto")])
+def test_c25_a_reload_while_writing_waits_and_gets_the_result(app, setting, action):
+    """The page reads "pending" and posts again: that request answers when the
+    first one is done."""
+    _weekly_done(app)
+    checkins.set_mode(setting)
+    app.model.delay = 1.0
+    server._refresh_cache_now()
+    current = server._activity_cache["this_week"]
+    first = threading.Thread(target=checkins.run, args=("generate", current, []))
+    first.start()
+    while app.model.calls == 0:
+        time.sleep(0.02)
+    assert checkins.run(None, current, [])["state"] == "pending"
+    assert checkins.run(action, current, [])["state"] == "ready"
+    first.join()
+    assert app.model.calls == 1
+
+
+def test_a_check_in_waiting_behind_another_is_made_after_it(app):
+    other = {"key": "other", "owner": "x", "at": time.time()}
+    db.set_config_blob("checkin_lock", json.dumps(other))
+    release = threading.Timer(0.5, db.delete_config_blob, args=("checkin_lock",))
+    release.start()
+    assert app.post()["state"] == "ready"
+    release.join()
+    assert app.model.calls == 1
 
 
 # ── Chat ─────────────────────────────────────────────────────────────────────

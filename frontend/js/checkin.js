@@ -95,7 +95,9 @@ async function loadCheckin() {
   try { data = await checkinFetch("/api/checkin", "GET"); } catch (e) { return; }  // the tile stays as it was
   if (request !== checkinRequest || checkinBusy) return;
   showCheckin(data);
-  if (data.checkin && data.checkin.state === "due") makeCheckin("auto");
+  // "pending": being written for an earlier load. The server answers this
+  // request when it is done, without a second model call.
+  if (data.checkin && ["due", "pending"].includes(data.checkin.state)) makeCheckin("auto");
 }
 
 function resetCheckin() {

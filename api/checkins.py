@@ -90,13 +90,30 @@ def is_quality(row: dict) -> bool:
     return bool(zones) and max(zones) >= 3 and bool(on_foot)
 
 
+def _longest_run(week_rows: list[dict]) -> dict | None:
+    """The row typed "long"; without one, the longest run by km, or by time
+    when some of the week's runs are planned by duration only."""
+    sessions = [r for r in week_rows if not _is_rest(r)]
+    candidates = [
+        r for r in sessions
+        if str(r.get("type") or "").strip().lower() == "long"
+        and not activity_types.session_categories(r["session"]) & {activity_types.BIKE, activity_types.CROSS}
+    ] or [r for r in sessions
+          if _is_run_session(r) and (_num(r["km"]) > 0 or _num(r["duration"]) > 0)]
+    if not candidates:
+        return None
+    if all(_num(r["km"]) > 0 for r in candidates):
+        return max(candidates, key=lambda r: _num(r["km"]))
+    # A row with only km counts as 7 minutes a km.
+    return max(candidates, key=lambda r: _num(r["duration"]) or _num(r["km"]) * 7)
+
+
 def key_sessions(week_rows: list[dict]) -> dict[str, dict]:
     """date -> the key session planned that day: quality sessions, and the
-    longest planned run of the week."""
+    long run of the week."""
     keys = {r["date"]: r for r in week_rows if is_quality(r)}
-    runs = [r for r in week_rows if not _is_rest(r) and _is_run_session(r) and _num(r["km"]) > 0]
-    if runs:
-        longest = max(runs, key=lambda r: _num(r["km"]))
+    longest = _longest_run(week_rows)
+    if longest:
         keys.setdefault(longest["date"], longest)
     return keys
 
@@ -218,8 +235,8 @@ def _session_input(row: dict, activities: list[dict]) -> str | None:
     for a in activities[:_MAX_ACTIVITIES]:
         if not a.get("id"):
             continue
-        laps = chat_mod._handle_get_activity_laps(a["id"])
-        if laps.startswith(("Error", "No lap data")):
+        laps, has_laps = chat_mod._activity_laps(a["id"])
+        if not has_laps:
             logging.warning("check-in: no lap data for activity %s: %s", a["id"], laps)
             continue
         with_laps += 1
@@ -370,8 +387,12 @@ def _generate(item: dict, attempts: int, automatic: bool) -> str | None:
     stopped it."""
     held = _lock(item["key"])
     if not held:
+        other = _lock_holder(get_config_blob(_LOCK_KEY))
         _wait_for_other()
-        return None
+        # This check-in was being made: show that one. Another was: now make this.
+        held = None if other == item["key"] else _lock(item["key"])
+        if not held:
+            return None
     try:
         old = load(item["key"])
         if automatic and old:
@@ -456,7 +477,9 @@ def run(action: str | None, current: list[dict] | None, previous: list[dict] | N
     if not item:
         return None
     limit = None
-    if action == "generate":
+    if action and _lock_holder(get_config_blob(_LOCK_KEY)) == item["key"]:
+        _wait_for_other()  # another request is writing it: answer with the result
+    elif action == "generate":
         # A button press is one call.
         item = _refreshed(item, current, previous) if item["record"] else item
         limit = _generate(item, attempts=1, automatic=False)

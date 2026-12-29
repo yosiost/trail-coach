@@ -482,27 +482,34 @@ def _format_garmin_breakdown(activity_id, b: dict) -> str:
 
 
 def _handle_get_activity_laps(activity_id) -> str:
+    return _activity_laps(activity_id)[0]
+
+
+def _activity_laps(activity_id) -> tuple[str, bool]:
+    """The lap text for one activity, and whether it holds any lap or split data."""
     if activity_source() == "garmin":
         from api import garmin_personal
         try:
-            return _format_garmin_breakdown(activity_id, garmin_personal.fetch_activity_breakdown(int(activity_id)))
+            breakdown = garmin_personal.fetch_activity_breakdown(int(activity_id))
+            return (_format_garmin_breakdown(activity_id, breakdown),
+                    bool(breakdown.get("splits")))
         except (TypeError, ValueError):
-            return "Error: invalid activity_id"
+            return "Error: invalid activity_id", False
     try:
         laps = fetch_activity_laps(int(activity_id))
     except (TypeError, ValueError):
-        return "Error: invalid activity_id"
+        return "Error: invalid activity_id", False
     if laps and "error" in laps[0]:
-        return f"Error: {laps[0]['error']}"
+        return f"Error: {laps[0]['error']}", False
     if not laps:
-        return "No lap data returned (activity may not have laps recorded)"
+        return "No lap data returned (activity may not have laps recorded)", False
     lines = [f"Lap data for activity {activity_id} ({len(laps)} laps):"]
     for lap in laps:
         lines.append(
             f"  Lap {lap['lap']}: {lap['distance_km']}km  {lap['elev_gain_m']}m↑  "
             f"{lap['duration_min']}min  avg {lap['avg_hr']}bpm ({lap['zone']})"
         )
-    return "\n".join(lines)
+    return "\n".join(lines), True
 
 
 def _handle_get_athlete_references(category: str | None) -> str:
