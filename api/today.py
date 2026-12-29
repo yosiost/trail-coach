@@ -80,11 +80,18 @@ def _night_note(names: list[str]) -> str:
     return f"Last night's {_listed(parts)}. One night isn't a trend."
 
 
+def _average_note(names: list[str]) -> str:
+    average = "average" if len(names) == 1 else "averages"
+    listed = _listed([_METRIC_NAMES[n] for n in names])
+    return f"One unusual night moved your 7-night {listed} {average}. It isn't a trend."
+
+
 def verdict(metrics: dict, plan: dict) -> dict:
     """The Today headline, and one reason, from fixed rules (no model
     call). A rest day wins, then the worst multi-night trend; a metric with no
     trend yet counts last night. A bad night on a normal trend only changes the
-    reason. Better than normal counts as normal."""
+    reason: last night's, else a 7-night average that one earlier night moved.
+    Better than normal counts as normal."""
     def answer(headline, reason):
         return {"headline": headline, "reason": reason}
 
@@ -109,6 +116,9 @@ def verdict(metrics: dict, plan: dict) -> dict:
     bad_night = [n for n, m in metrics.items() if m["night_rating"] in ("watch", "off")]
     if bad_night:
         return answer("Good to go.", _night_note(bad_night))
+    moved = [n for n, m in metrics.items() if m["average_rating"] in ("watch", "off")]
+    if moved:
+        return answer("Good to go.", _average_note(moved))
     return answer("Good to go.", "Nothing in your recovery is worse than normal.")
 
 

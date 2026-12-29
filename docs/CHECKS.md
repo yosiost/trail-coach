@@ -23,6 +23,7 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 - **C23** Recovery tiles never label a value outside its shown band when it is inside it; the words say good or bad, not above or below. `[auto]` `tests/test_today.py::test_band_edge_as_shown_is_normal`, `::test_outside_the_shown_band_says_good_or_bad`
 - **C24** A check-in is made only for key sessions and once a week, stored, and never regenerated on open. `[auto]` `tests/test_checkins.py::test_c24_*`
 - **C25** Check-in model calls are capped (2/day, 6/week) in the database; no automatic retry loop. `[auto]` `tests/test_checkins.py::test_c25_*`
+- **C26** The line under "Good to go." never says nothing is worse than normal while a tile shows Watch or Off (#81). `[auto]` `tests/test_today.py::test_line_under_good_to_go`
 
 ## Week
 - **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
