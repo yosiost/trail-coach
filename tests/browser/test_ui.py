@@ -198,3 +198,46 @@ def test_check_in_read_as_pending_is_followed_up(open_app):
     tile.get_by_text("Last week you ran").wait_for()
     assert tile.get_by_text("Writing your check-in").count() == 0
     assert errors == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_fill_session_types_preview_cancel_and_save(open_app, width):
+    """The model and the save are faked: the server is shared with other tests."""
+    page, errors = open_app(width)
+    days = [{"date": "2025-01-16", "session": "Hill repeats 8x60 s on the long northern climb",
+             "type": "quality", "unsure": True},
+            {"date": "2025-01-18", "session": "Long trail run", "type": "", "unsure": True}]
+    saved = []
+
+    def types(route):
+        if route.request.method == "GET":
+            return route.fulfill(json={"pending": 2})
+        saved.append(route.request.post_data_json)
+        route.fulfill(json={"saved": 1, "pending": 1})
+
+    page.route("**/api/session-types", types)
+    page.route("**/api/session-types/preview",
+               lambda route: route.fulfill(json={"race_id": 1, "days": days}))
+    show(page, "settings")
+    fill = page.get_by_role("button", name="Fill session types")
+    fill.click()
+    selects = page.locator("#settings-types-list select")
+    selects.first.wait_for()
+    assert selects.count() == 2
+    assert page.locator(".types-unsure").count() == 2
+    assert [selects.nth(i).input_value() for i in range(2)] == ["quality", ""]
+    assert page.evaluate("""() => { const p = document.querySelector('#panel-settings');
+      return p.scrollWidth - p.clientWidth; }""") <= 0
+
+    page.get_by_role("button", name="Cancel").click()
+    assert selects.count() == 0 and not saved
+
+    fill.click()
+    selects.first.wait_for()
+    selects.nth(0).select_option("easy")
+    page.get_by_role("button", name="Save types").click()
+    page.get_by_text("Saved 1 day ✓").wait_for()
+    assert saved == [{"race_id": 1, "days": [
+        {"date": d["date"], "session": d["session"], "type": t}
+        for d, t in zip(days, ["easy", ""])]}]
+    assert errors == []
