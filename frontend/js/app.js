@@ -23,6 +23,7 @@ function switchPanel(target) {
   if (target === "profile" && !profileLoaded) renderProfile();
   if (target === "trails" && !trailsLoaded) renderLocations();
   if (target === "settings" && !settingsLoaded) renderSettings();
+  if (target === "admin") renderAdmin();
 }
 
 // A More page shows its skeleton (index.html) until its data is in.
@@ -39,7 +40,7 @@ async function reloadForActiveRace() {
   COURSE_DATA = null; COURSE_STORY = []; RACE_ELEVATION = [];
   planRows = [];
   clearCache();
-  resetToday(); resetWeek(); resetPlan();
+  resetToday(); resetWeek(); resetPlan(); resetAdmin();
   ["race", "profile", "course", "trails", "progress"].forEach(p => setLoading(p, true));
 
   // Chat threads are per-race — reload the list and open the newest (or a blank).
@@ -1386,6 +1387,7 @@ document.addEventListener("click", e => {
   if (what === "today") loadToday();
   if (what === "week") { if (!weekSelect.options.length) populateWeekSelect(); loadWeek(selectedWeekStart || currentWeekStart()); }
   if (what === "plan") loadPlan();
+  if (what === "admin") { resetAdmin(); renderAdmin(); }
   if (what === "chat") startChat(greetChat);
   if (what.startsWith("session:")) switchSession(what.slice("session:".length));
 });

@@ -487,11 +487,12 @@ def session_types_preview():
 def session_types_save():
     body = request.get_json(silent=True) or {}
     try:
-        saved = session_types.save(body.get("race_id"), body.get("days"))
+        written = session_types.save(body.get("race_id"), body.get("days"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     _invalidate_context_cache()
-    return jsonify({"saved": saved, "pending": len(session_types.pending())})
+    return jsonify({"saved": len(written), "written": written,
+                    "pending": len(session_types.pending())})
 
 
 @app.get("/api/plan")

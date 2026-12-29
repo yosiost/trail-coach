@@ -302,19 +302,6 @@
 
         </section>
 
-        <div id="settings-types" hidden>
-        <h2 class="td-label section-label">Plan</h2>
-        <section class="card">
-          <button class="btn-sec" id="settings-types-fill" type="button">Fill session types</button>
-          <ul id="settings-types-list" class="types-list" hidden></ul>
-          <div id="settings-types-actions" class="types-actions" hidden>
-            <button class="btn-sec" id="settings-types-save" type="button">Save types</button>
-            <button class="btn-sec" id="settings-types-cancel" type="button">Cancel</button>
-          </div>
-          <p class="settings-status" id="settings-types-status" role="status"></p>
-        </section>
-        </div>
-
         <h2 class="td-label section-label">Coach check-ins</h2>
         <section class="card">
         <div class="goal-form">
@@ -377,6 +364,32 @@
       </div>
 
 
+      <!-- Admin: maintenance actions and one-off data fixes, reached through More -->
+      <div id="panel-admin" class="panel">
+        <div class="page is-loading">
+        <header class="page-header">
+          <h1>Admin</h1>
+        </header>
+        <div class="skel" role="status" aria-label="Loading">
+          <div class="card"><i class="sk"></i><i class="sk sk-short sk-row"></i></div>
+        </div>
+        <div id="admin-error"></div>
+        <div id="admin-types">
+        <h2 class="td-label section-label">Session types</h2>
+        <section class="card">
+          <p class="help">Sets a type on plan days from today that have none.</p>
+          <button class="btn-sec" id="admin-types-fill" type="button">Fill session types</button>
+          <ul id="admin-types-list" class="types-list" hidden></ul>
+          <div id="admin-types-actions" class="types-actions" hidden>
+            <button class="btn-sec" id="admin-types-save" type="button">Save types</button>
+            <button class="btn-sec" id="admin-types-cancel" type="button">Cancel</button>
+          </div>
+          <p class="settings-status" id="admin-types-status" role="status"></p>
+        </section>
+        </div>
+        </div>
+      </div>
+
       <!-- More: the panels that don't have their own tab -->
       <div id="panel-more" class="panel">
         <div class="page">
@@ -390,6 +403,7 @@
           <li><button type="button" class="more-item" data-panel="trails">Trails</button></li>
           <li><button type="button" class="more-item" data-panel="progress">Progress</button></li>
           <li><button type="button" class="more-item" data-panel="settings">Settings</button></li>
+          <li><button type="button" class="more-item" data-panel="admin">Admin</button></li>
         </ul>
         </div>
       </div>
@@ -406,6 +420,7 @@
   <script src="/js/today.js"></script>
   <script src="/js/checkin.js"></script>
   <script src="/js/settings.js"></script>
+  <script src="/js/admin.js"></script>
   <script src="/js/races.js"></script>
 </body>
 </html>

@@ -252,7 +252,7 @@ tbody tr:hover { background: var(--contour); }
 tbody td { padding: 8px 10px; vertical-align: top; }
 
 /* ── Pages under More (docs/DESIGN.md) ── */
-#panel-more, #panel-race, #panel-trails, #panel-profile, #panel-course, #panel-progress, #panel-settings {
+#panel-more, #panel-race, #panel-trails, #panel-profile, #panel-course, #panel-progress, #panel-settings, #panel-admin {
   overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
 .page { max-width: 960px; width: 100%; margin: 0 auto; flex-shrink: 0; padding: 0 var(--space-4) var(--space-6); }
@@ -362,14 +362,16 @@ input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; m
 
 /* ── Forms (Settings, Progress, onboarding) ── */
 .types-list { list-style: none; margin: 0; padding: 0; max-width: 480px; }
-.types-list label { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
+.types-list .types-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
 .types-date { grid-column: 1; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
 .types-unsure { color: var(--status-watch); }
 .types-session { grid-column: 1; font-size: 14px; line-height: 20px; font-weight: 500; }
-.types-list select { grid-column: 2; grid-row: 1 / span 2; width: 124px; }
+.types-list select, .types-type { grid-column: 2; grid-row: 1 / span 2; width: 124px; }
+.types-type { font-size: 14px; line-height: 20px; text-align: right; }
 .types-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .types-list[hidden], .types-actions[hidden] { display: none; }
-#settings-types .settings-status { min-height: 16px; margin: var(--space-2) 0 0; }
+#admin-types-fill:not([hidden]) + .types-list { margin-top: var(--space-4); }
+#admin-types .settings-status { min-height: 16px; margin: var(--space-2) 0 0; }
 .goal-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: end; margin-bottom: var(--space-2); }
 .goal-form > * { min-width: 0; }
 .goal-form > div, .goal-form > p, .goal-form > .settings-status, .goal-form > button, .goal-form > .nr-copy, .goal-form > label:first-child, .goal-form > .sg-field { grid-column: 1 / -1; }

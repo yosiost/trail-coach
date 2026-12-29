@@ -89,14 +89,17 @@ def preview() -> dict:
     proposed = []
     for d in days:
         answer = answers.get(d["date"], {})
-        kind = session_type(answer.get("type"))
-        proposed.append({"date": d["date"], "session": d["session"], "type": kind,
-                         "unsure": not kind or answer.get("unsure") is True})
+        guess = session_type(answer.get("type"))
+        # A save covers the whole date, so a type the plan already has stays the choice.
+        have = next((t for r in d["rows"] if (t := session_type(r["type"]))), "")
+        proposed.append({"date": d["date"], "session": d["session"], "type": have or guess,
+                         "unsure": not guess or answer.get("unsure") is True
+                         or (have != "" and have != guess)})
     return {"race_id": get_active_race_id(), "days": proposed}
 
 
-def save(race_id, choices) -> int:
-    """Store the chosen types as overrides; returns how many days were saved.
+def save(race_id, choices) -> list[dict]:
+    """Store the chosen types as overrides; returns the days written, oldest first.
 
     Only dates still pending are written, and only while the session is the one
     that was shown."""
@@ -105,7 +108,7 @@ def save(race_id, choices) -> int:
     if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices):
         raise ValueError("days must be a list.")
     shown = {d["date"]: d["session"] for d in pending()}
-    updates = {}
+    written = {}
     for c in choices:
         day, kind = c.get("date"), c.get("type")
         if kind == "":
@@ -113,7 +116,8 @@ def save(race_id, choices) -> int:
         if kind not in SESSION_TYPES:
             raise ValueError(f"type must be one of: {', '.join(SESSION_TYPES)}")
         if isinstance(day, str) and day in shown and shown[day] == c.get("session"):
-            updates[day] = {"date": day, "field": "Type", "value": kind}
-    if updates:
-        set_plan_overrides(list(updates.values()))
-    return len(updates)
+            written[day] = {"date": day, "session": shown[day], "type": kind}
+    if written:
+        set_plan_overrides([{"date": d, "field": "Type", "value": w["type"]}
+                            for d, w in written.items()])
+    return [written[d] for d in sorted(written)]

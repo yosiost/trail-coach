@@ -80,82 +80,6 @@ async function loadCheckinMode() {
   };
 }
 
-// Fill in the Type of plan rows that have none: propose, check, then save.
-async function loadSessionTypes() {
-  const el = id => document.getElementById(`settings-types${id}`);
-  const box = el(""), fill = el("-fill"), list = el("-list"), actions = el("-actions"),
-        save = el("-save"), status = el("-status");
-  const say = text => { status.style.color = "var(--ink-muted)"; status.textContent = text; };
-  const fail = e => { status.style.color = "var(--status-off)"; status.textContent = e.message; };
-  let preview = null;
-  const close = () => {
-    preview = null; list.innerHTML = "";
-    list.hidden = actions.hidden = true; fill.hidden = false;
-  };
-  const row = day => {
-    const item = document.createElement("li");
-    const label = document.createElement("label");
-    const name = document.createElement("span");
-    name.className = "types-session";
-    name.dir = "auto";
-    name.textContent = day.session;
-    const when = document.createElement("span");
-    when.className = "types-date";
-    when.textContent = new Date(`${day.date}T00:00:00`)
-      .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-    if (day.unsure) {
-      const mark = document.createElement("span");
-      mark.className = "types-unsure";
-      mark.textContent = "Unsure";
-      when.append(" ", mark);
-    }
-    const select = document.createElement("select");
-    const options = [["quality", "Quality"], ["long", "Long"], ["easy", "Easy"], ["other", "Other"]];
-    if (!day.type) options.unshift(["", "No type"]);
-    for (const [value, text] of options) select.add(new Option(text, value));
-    select.value = day.type;
-    label.append(when, name, select);
-    item.append(label);
-    return item;
-  };
-
-  close();
-  say("");
-  try { box.hidden = !(await checkinFetch("/api/session-types", "GET")).pending; }
-  catch (e) { box.hidden = true; return; }
-
-  fill.onclick = async () => {
-    fill.disabled = true;
-    say("Reading your plan…");
-    try {
-      const data = await checkinFetch("/api/session-types/preview", "POST");
-      if (!data.days.length) { say("Every session has a type."); return; }
-      preview = data;
-      list.replaceChildren(...data.days.map(row));
-      list.hidden = actions.hidden = false; fill.hidden = true;
-      say("");
-    } catch (e) { fail(e); }
-    finally { fill.disabled = false; }
-  };
-  el("-cancel").onclick = () => { close(); say(""); };
-  save.onclick = async () => {
-    const selects = list.querySelectorAll("select");
-    const days = preview.days.map((d, i) => ({ date: d.date, session: d.session, type: selects[i].value }));
-    save.disabled = true;
-    try {
-      const done = await checkinFetch("/api/session-types", "POST", { race_id: preview.race_id, days });
-      close();
-      fill.hidden = !done.pending;
-      resetCheckin();
-      clearCache();
-      weekLoaded = false; planLoaded = false;
-      status.style.color = "var(--status-normal)";
-      status.textContent = `Saved ${done.saved} day${done.saved === 1 ? "" : "s"} ✓`;
-    } catch (e) { fail(e); }
-    finally { save.disabled = false; }
-  };
-}
-
 async function loadContentLanguage() {
   const select = document.getElementById("sc-language");
   const save = document.getElementById("settings-language-save");
@@ -212,7 +136,6 @@ async function renderSettings() {
   if (typeof loadRaces === "function") loadRaces();
   await loadSettingsGoal();
   await loadSettingsTimezone();
-  await loadSessionTypes();
   await loadCheckinMode();
   await loadContentLanguage();
   let cfg = { coach: { mode: "generic", text: "" }, dietitian: { mode: "generic", text: "" } };

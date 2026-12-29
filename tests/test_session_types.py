@@ -92,6 +92,8 @@ def test_save_writes_overrides_only_with_the_changed_choice(app):
 
     reply = app.save(data).get_json()
 
+    assert reply.pop("written") == [
+        {"date": d["date"], "session": d["session"], "type": d["type"]} for d in data["days"]]
     assert reply == {"saved": 6, "pending": 0}
     assert types() == {**ANSWER, "2025-01-19": "other"}
     assert all(set(f) == {"Type"} for f in db.get_plan_overrides().values())
@@ -105,6 +107,7 @@ def test_save_writes_only_the_rows_shown(app):
 
     reply = app.save(data, days=data["days"][:2] + extra).get_json()
 
+    assert [w["date"] for w in reply.pop("written")] == ["2025-01-15", "2025-01-16"]
     assert reply == {"saved": 2, "pending": 4}
     assert set(types()) == {"2025-01-15", "2025-01-16"}
 
@@ -135,7 +138,8 @@ def test_a_missing_or_invalid_type_is_unsure_and_not_saved(app):
 
     assert [(d["type"], d["unsure"]) for d in data["days"][:3]] == [
         ("quality", False), ("", True), ("", True)]
-    assert app.save(data).get_json() == {"saved": 1, "pending": 5}
+    reply = app.save(data).get_json()
+    assert (reply["saved"], reply["pending"]) == (1, 5)
 
 
 def test_the_cap_blocks_the_third_call_of_a_day(app):
@@ -167,6 +171,17 @@ def test_two_sessions_on_a_date_are_one_entry(app):
 
     assert app.pending() == 6
     assert data["days"][-1]["session"] == "Gym A + Shakeout"
+
+
+def test_a_type_the_plan_already_has_stays_the_choice(app):
+    db.set_race_config_blob("plan_csv", (
+        "Week,Date,Day,Phase,Session,Distance_km,Vert_m,Duration_min,HR_Zone,RPE,Notes,Type\n"
+        "W1,2025-01-20,Mon,Build,Track session,6,0,40,Z4,8,,quality\n"
+        "W1,2025-01-20,Mon,Build,Shakeout,3,0,20,Z1,2,,\n"))
+
+    data = app.preview().get_json()  # the model says "other" for that date
+
+    assert [(d["type"], d["unsure"]) for d in data["days"]] == [("quality", True)]
 
 
 def test_save_rejects_a_bad_type_and_another_race(app):

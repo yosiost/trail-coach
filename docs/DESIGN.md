@@ -57,7 +57,7 @@ Durations as `h:mm` ("9:32"), distances without decimals unless under 10.
 
 ## Navigation
 
-Five items: Today, Chat, Week, Plan, More (Race, Profile, Course, Trails, Progress, Settings). The selected item is an `ink` pill with `ink-dark` text; the others are `ink-soft`.
+Five items: Today, Chat, Week, Plan, More (Race, Profile, Course, Trails, Progress, Settings, Admin). The selected item is an `ink` pill with `ink-dark` text; the others are `ink-soft`.
 
 ## Texture
 
