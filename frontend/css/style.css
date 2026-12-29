@@ -361,7 +361,7 @@ input[type="checkbox"]:checked { background: var(--ink); border-color: var(--ink
 input[type="checkbox"]:checked::after { content: ""; width: 5px; height: 10px; margin-top: -2px; border: solid var(--ink-dark); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 /* ── Forms (Settings, Progress, onboarding) ── */
-.types-list { list-style: none; margin: 0; padding: 0; }
+.types-list { list-style: none; margin: 0; padding: 0; max-width: 480px; }
 .types-list label { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
 .types-date { grid-column: 1; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
 .types-unsure { color: var(--status-watch); }
