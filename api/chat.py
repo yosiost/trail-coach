@@ -428,6 +428,14 @@ def _handle_get_week_data(week_start_str: str) -> str:
         ws = date_cls.fromisoformat(week_start_str)
         week = get_this_week(week_start=ws)
         lines = [f"Week {week['week_num']} ({week['week_label']}) — {week['phase']}"]
+        # The same warning the chat context carries, so a partial total isn't quoted as current.
+        if week["activities_unknown"]:
+            lines.append(f"Completed activities are unavailable ({week['garmin_error']}). "
+                         "Do not treat any session as missed or the done totals as real.")
+        elif week["activities_as_of"]:
+            lines.append(f"Activities could not be fetched ({week['garmin_error']}); these are the ones "
+                         f"saved at {week['activities_as_of']}. A session without one may have been "
+                         "done since: do not treat it as missed, and the totals may be short.")
         for r in week["rows"]:
             planned = f"{r['planned_km']}km {r['planned_vert']}m↑ {r['planned_zone']}"
             actual = ""
@@ -438,7 +446,8 @@ def _handle_get_week_data(week_start_str: str) -> str:
                     f" → actual {a.get('label', 'Activity')}{extra}: {a['distance_km']}km {a['elev_gain_m']}m↑ "
                     f"{a['duration_min']}min avg {a['avg_hr']}bpm ({a['zone']}){sid}"
                 )
-            lines.append(f"  {r['day']} [{r['status'].upper()}] {r['session']} | {planned}{actual}")
+            status = "NOT CHECKED" if r.get("unchecked") else r["status"].upper()
+            lines.append(f"  {r['day']} [{status}] {r['session']} | {planned}{actual}")
         s = week["summary"]
         lines.append(f"  Total: {s['done_km']}/{s['plan_km']}km, {s['done_vert']}/{s['plan_vert']}m↑ ({s['pct']}%)")
         return "\n".join(lines)

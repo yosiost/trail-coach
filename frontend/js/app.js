@@ -1009,7 +1009,7 @@ function weekTiles(data) {
     return `<div class="td-card${off ? " td-attention" : ""}">
       <div class="td-head"><span class="td-label">${label}</span>${
         status ? `<span class="td-light status-${colour}">${status}</span>` : ""}</div>
-      <div class="td-value">${done == null ? "—" : fmt(done)}<span class="td-unit">${unit}</span></div>
+      <div class="td-value">${done == null ? "—" : `${fmt(done)}<span class="td-unit">${unit}</span>`}</div>
       ${planned == null ? "" : `<div class="td-sub">of ${fmt(planned)} ${unit} planned</div>`}
     </div>`;
   }).join("")}</div>`;

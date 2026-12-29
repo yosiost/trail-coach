@@ -400,19 +400,21 @@ def today_dashboard():
         return jsonify({"error": str(e)}), 500
 
 
-def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None]:
-    """This and last plan week's activities, None when they can't be known."""
+def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None, bool]:
+    """This and last plan week's activities, None when they can't be known, and
+    whether this week's fetch is failing."""
     _refresh_if_stale()
     start, end = week_bounds(False)
     if _activity_cache.get("week_start") == start.isoformat():
         current, err = _activity_cache.get("this_week"), _activity_cache.get("fetch_error")
     else:
         current, err = _range_activities(start, end)
-    if err:  # what was last saved; nothing saved is unknown
+    failed = bool(err)
+    if failed:  # what was last saved; nothing saved is unknown
         current = activity_log.last_known(activity_source(), start, end)[0]
     # No saved stand-in for last week: the brief would call unsaved sessions missed.
     previous, err = _range_activities(start - timedelta(days=7), start - timedelta(days=1))
-    return current, None if err else previous
+    return current, None if err else previous, failed
 
 
 def _checkin_response(action: str | None):

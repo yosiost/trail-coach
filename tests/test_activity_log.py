@@ -146,9 +146,41 @@ def test_check_in_rules_read_the_records_during_a_failure(app):
     _today(client)
     result["error"] = garmin_errors.UNAVAILABLE
     _restart(server)
-    current, previous = server._checkin_activities()
-    assert [a["id"] for a in current] == ["1"] and previous is None
-    assert checkins.due(current, previous)["date"] == TODAY.isoformat()
+    current, previous, failed = server._checkin_activities()
+    assert [a["id"] for a in current] == ["1"] and previous is None and failed
+    # Laps can't be fetched: nothing new is offered, so there is no Retry that can't work.
+    assert checkins.due(current, previous, failed) is None
+    assert client.post("/api/checkin", json={"action": "auto"}).get_json()["checkin"] is None
+
+
+def test_a_stored_check_in_is_shown_and_rewritten_during_a_failure(app, monkeypatch):
+    client, result, server = app
+    result["activities"] = [_act(TODAY)]
+    _today(client)
+    key = checkins._key("session", TODAY.isoformat())
+    checkins._save(key, {"kind": "session", "date": TODAY.isoformat(), "made_on": TODAY.isoformat(),
+                         "text": "Old text.", "context": "stored input", "failed": False})
+    result["error"] = garmin_errors.UNAVAILABLE
+    _restart(server)
+    shown = client.get("/api/checkin").get_json()["checkin"]
+    assert shown["state"] == "ready" and shown["text"] == "Old text."
+    used = []
+    monkeypatch.setattr(checkins, "_call", lambda kind, data, attempt: used.append(data) or "New text.")
+    again = client.post("/api/checkin", json={"action": "generate"}).get_json()["checkin"]
+    assert used == ["stored input"]
+    assert again["text"] == "New text." and again["notice"] is None
+
+
+def test_chat_week_tool_says_the_activities_are_saved_ones(app):
+    from api import chat
+    client, result, server = app
+    result["activities"] = [_act(TODAY)]
+    _today(client)
+    result["error"] = garmin_errors.UNAVAILABLE
+    _restart(server)
+    text = chat._handle_get_week_data(WEEK.isoformat())
+    assert "these are the ones saved at" in text
+    assert "[DONE] Threshold intervals" in text and "[NOT CHECKED] Easy run" in text
 
 
 def test_chat_context_says_the_activities_are_saved_ones(app):
