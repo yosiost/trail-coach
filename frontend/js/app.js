@@ -382,7 +382,7 @@ function renderSessionList() {
     const personaTag = PERSONA_LABELS[s.persona] || PERSONA_LABELS.coach;
     item.innerHTML =
       `<div class="session-title">${s.title.replace(/</g, "&lt;")}</div>` +
-      `<div class="session-meta">${formatSessionDate(s.updated_at)} · ${msgs} msgs · ${personaTag}</div>` +
+      `<div class="session-meta">${formatSessionDate(s.updated_at)} · ${msgs} msg${msgs === 1 ? "" : "s"} · ${personaTag}</div>` +
       `<button class="session-delete" title="Delete">✕</button>`;
     item.addEventListener("click", e => {
       if (!e.target.classList.contains("session-delete")) switchSession(s.id);
