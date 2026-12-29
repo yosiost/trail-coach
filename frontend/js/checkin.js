@@ -6,6 +6,7 @@
 let checkinShown = null;  // {checkin, today} on screen
 let checkinBusy = false;  // a request that may call the model is out
 let checkinRequest = 0;
+let checkinConfirm = null;  // key of the check-in whose rewrite is being confirmed
 
 const CHECKIN_WRITING = "Writing your check-in…";
 
@@ -13,8 +14,29 @@ function checkinWhen(c, today) {
   return c.kind === "week" ? "This week" : dayName(c.date, today);
 }
 
-function checkinButton(action, label) {
-  return `<button type="button" class="btn-sec" data-checkin="${action}">${label}</button>`;
+function checkinButton(action, label, off = false) {
+  return `<button type="button" class="btn-sec" data-checkin="${action}"${off ? " disabled" : ""}>${label}</button>`;
+}
+
+// A button whose effect isn't obvious, with a line saying what it does.
+function hinted(button, hint) {
+  return `<div class="td-action">${button}<p class="td-sub">${hint}</p></div>`;
+}
+
+// Talk to the coach, and Rewrite: which asks before it calls the model.
+function readyButtons(c) {
+  const chat = hinted(checkinButton("chat", "Talk to the coach"),
+    `Opens a chat about this ${c.kind === "week" ? "week" : "session"}. Same chat each time.`);
+  if (c.rewrites_left === 0) {
+    return chat + hinted(checkinButton("ask", "Rewrite", true), "No rewrites left today");
+  }
+  if (checkinConfirm !== c.key) {
+    return chat + hinted(checkinButton("ask", "Rewrite"), "Writes a new check-in from the same data.");
+  }
+  return `${chat}<div class="td-action">
+    <p class="td-checkin-ask" role="status">Write this check-in again? Uses 1 of today's ${c.day_cap || 2}.</p>
+    <div class="td-actions-row">${checkinButton("generate", "Rewrite")}${checkinButton("cancel", "Cancel")}</div>
+  </div>`;
 }
 
 function checkinTile({ checkin: c, today }) {
@@ -23,12 +45,12 @@ function checkinTile({ checkin: c, today }) {
   if (writing) {
     text = c.text || CHECKIN_WRITING;
   } else if (c.state === "ready") {
-    buttons = checkinButton("chat", "Talk to the coach") + checkinButton("generate", "Refresh");
+    buttons = readyButtons(c);
   } else if (c.state === "offer") {
-    buttons = checkinButton("generate", "Get check-in");
+    buttons = hinted(checkinButton("generate", "Get check-in"), "Writes a short comment from your data.");
   } else if (c.state === "error") {
     text = "Couldn't write your check-in.";
-    buttons = checkinButton("generate", "Retry");
+    buttons = hinted(checkinButton("generate", "Retry"), "Tries to write it again.");
   }
   // A limit or a failed refresh: said under the text, or alone without one.
   const notice = c.notice && !writing && c.notice !== text
@@ -73,6 +95,7 @@ async function checkinFetch(url, method, body) {
 async function makeCheckin(action) {
   if (checkinBusy) return;
   const request = checkinRequest;
+  checkinConfirm = null;
   checkinBusy = true;
   paintCheckin();
   let data = null;
@@ -104,6 +127,7 @@ function resetCheckin() {
   checkinRequest++;
   checkinShown = null;
   checkinBusy = false;
+  checkinConfirm = null;
 }
 
 async function talkToCoach(button) {
@@ -122,6 +146,11 @@ async function talkToCoach(button) {
 document.getElementById("today-body").addEventListener("click", e => {
   const button = e.target.closest("[data-checkin]");
   if (!button) return;
-  if (button.dataset.checkin === "chat") talkToCoach(button);
-  else makeCheckin("generate");
+  const action = button.dataset.checkin;
+  if (action === "chat") talkToCoach(button);
+  else if (action === "generate") makeCheckin("generate");
+  else {
+    checkinConfirm = action === "ask" ? checkinShown.checkin.key : null;
+    paintCheckin();
+  }
 });

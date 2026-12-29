@@ -77,6 +77,7 @@ Things that make a UI look AI-generated, and what to do instead. QA blocks a PR 
 8. **Whole row is the target.** A tappable row is tappable across its full width, with a visible cue (chevron or similar) that does not depend on hover.
 9. **Copy real apps, not templates.** When unsure, follow how a well-designed real app handles the pattern (Strava, Garmin Connect, Apple Fitness), not a generic dashboard look.
 10. **One skeleton.** One loading skeleton shaped like the final layout. No chained skeletons, and no empty state flashing while data is still loading.
+11. **Say before you act.** A button that costs a model call or replaces what's on screen says so before it acts: a short hint line under it (never hover only), and an inline confirmation when it replaces something.
 
 ## Voice
 

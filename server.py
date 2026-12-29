@@ -449,19 +449,20 @@ def checkin_make():
 @app.post("/api/checkin/chat")
 @login_required
 def checkin_chat():
-    """A new chat that opens with the check-in and knows what it was about."""
-    record = checkins.load((request.get_json(silent=True) or {}).get("key", ""))
-    if not record or not record.get("text"):
+    """The chat about a check-in: it opens with its text and knows what it was
+    about. The same chat each time, until that one is deleted."""
+    def create(session_id, record):
+        now = datetime.now(ZoneInfo("UTC")).isoformat()
+        label = "Weekly check-in" if record["kind"] == "week" else "Check-in"
+        upsert_session(
+            session_id=session_id, title=f"{label} · {date.fromisoformat(record['date']):%b %d}",
+            messages=[{"role": "assistant", "content": record["text"]}],
+            created_at=now, updated_at=now, persona="coach",
+        )
+
+    session_id = checkins.open_chat((request.get_json(silent=True) or {}).get("key", ""), create)
+    if not session_id:
         return jsonify({"error": "That check-in is no longer available."}), 404
-    session_id = uuid.uuid4().hex
-    now = datetime.now(ZoneInfo("UTC")).isoformat()
-    checkins.seed_chat(session_id, record)
-    label = "Weekly check-in" if record["kind"] == "week" else "Check-in"
-    upsert_session(
-        session_id=session_id, title=f"{label} · {date.fromisoformat(record['date']):%b %d}",
-        messages=[{"role": "assistant", "content": record["text"]}],
-        created_at=now, updated_at=now, persona="coach",
-    )
     return jsonify({"ok": True, "session_id": session_id})
 
 
