@@ -437,6 +437,7 @@ def _metrics(night=None, trend=True, **ratings):
     for n in names:
         value = ratings.get(n, "normal")
         out[n] = {"trend_rating": value if trend else None,
+                  "average_rating": value if trend else None,
                   "night_rating": (night or {}).get(n, value)}
     return out
 
@@ -478,6 +479,48 @@ def test_night_note_names_every_bad_metric():
     night = {"sleep_duration": "off", "resting_hr": "watch"}
     assert today_view.verdict(_metrics(night=night), SESSION)["reason"] == (
         "Last night's sleep duration was short and resting HR was high. One night isn't a trend.")
+
+
+@pytest.mark.parametrize("night,line", [
+    ({"resting_hr": "off"}, "Last night's resting HR was high."),
+    ({"hrv_rmssd": "watch", "sleep_duration": "off"},
+     "Last night's sleep duration was short and HRV was low."),
+    ({"hrv_rmssd": "watch", "resting_hr": "off"},
+     "Last night's HRV was low and resting HR was high."),
+])
+def test_bad_last_night_line(night, line):
+    got = today_view.verdict(_metrics(night=night), SESSION)
+    assert got == {"headline": "Good to go.", "reason": f"{line} One night isn't a trend."}
+
+
+# The cases confirmed on #81, from made-up nights: (older nights, usual, extreme, good).
+NIGHTS = {"hrv_rmssd": ([55.0, 65.0] * 11, 60.0, 25.0, 80.0), "resting_hr": (BASE, 52, 80, 45)}
+NOTHING = "Nothing in your recovery is worse than normal."
+RHR_MOVED = "One unusual night moved your 7-night resting HR average. It isn't a trend."
+
+
+def _case(metric, last, earlier="usual"):
+    """A metric whose night two days ago was `earlier` and last night `last`."""
+    older, usual, extreme, good = NIGHTS[metric]
+    values = {"usual": usual, "extreme": extreme, "good": good, "none": None}
+    return _view(metric, [usual] * 4 + [values[earlier], usual, values[last]], older)
+
+
+@pytest.mark.parametrize("cases,labels,line", [
+    ({"resting_hr": ("usual",), "hrv_rmssd": ("good",)}, ["normal", "good"], NOTHING),
+    ({"resting_hr": ("none", "extreme")}, ["off"], RHR_MOVED),
+    ({"resting_hr": ("usual", "extreme")}, ["normal"], RHR_MOVED),
+    ({"resting_hr": ("good", "extreme")}, ["good"], RHR_MOVED),
+    ({"hrv_rmssd": ("extreme",), "resting_hr": ("none", "extreme")}, ["off", "off"],
+     "Last night's HRV was low. One night isn't a trend."),
+    ({"resting_hr": ("none",), "hrv_rmssd": ("none",)}, ["normal", "normal"], NOTHING),
+    ({"hrv_rmssd": ("usual", "extreme"), "resting_hr": ("none", "extreme")}, ["normal", "off"],
+     "One unusual night moved your 7-night HRV and resting HR averages. It isn't a trend."),
+])
+def test_line_under_good_to_go(cases, labels, line):
+    metrics = {name: _case(name, *case) for name, case in cases.items()}
+    assert [m["label"] for m in metrics.values()] == labels
+    assert today_view.verdict(metrics, SESSION) == {"headline": "Good to go.", "reason": line}
 
 
 def test_no_night_note_beside_a_bad_trend():
