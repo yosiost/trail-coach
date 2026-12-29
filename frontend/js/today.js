@@ -44,11 +44,11 @@ function wellnessNote(w) {
   return notes.map(n => `<p class="td-note">${escHtml(n)}</p>`).join("");
 }
 
-// A rating or better-side label -> the status word and its colour.
+// A tile's label -> the status word and its colour.
 function metricStatus(label) {
   if (!label) return null;
   if (label === "normal" || label === "watch" || label === "off") return [label, label];
-  return [label.replace(" normal", ""), "better"];  // "above normal" / "below normal"
+  return [label, "better"];  // "good"
 }
 
 function metricCard(key, label, m, minNights) {
@@ -66,8 +66,7 @@ function metricCard(key, label, m, minNights) {
     const flag = m.average_rating && m.average_rating !== "normal" ? ` (${m.average_rating})` : "";
     extra.push(`7-night avg ${fmtMetric(key, m.average)}${flag}`);
   }
-  if (m.status) extra.push(`Garmin: ${m.status.toLowerCase()}`);
-  return `<div class="td-card${status && status[1] !== "normal" ? " td-attention" : ""}">
+  return `<div class="td-card${status && (status[1] === "watch" || status[1] === "off") ? " td-attention" : ""}">
     <div class="td-head"><span class="td-label">${label}</span>${
       status ? `<span class="td-light status-${status[1]}">${status[0]}</span>` : ""}</div>
     <div class="td-value">${value}${unit ? `<span class="td-unit">${unit}</span>` : ""}</div>

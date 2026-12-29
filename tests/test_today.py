@@ -74,7 +74,7 @@ OLDER = TODAY - timedelta(days=wellness.RECENT_NIGHTS)  # just past the newest b
 
 
 @pytest.mark.parametrize("value,higher_is_worse,expected", [
-    (52, False, "normal"), (50, False, "normal"), (49.9, False, "watch"),
+    (52, False, "normal"), (50, False, "normal"), (49.4, False, "watch"),
     (48, False, "watch"), (47.9, False, "off"), (70, False, "normal"),
     (54, True, "normal"), (55, True, "watch"), (57, True, "off"), (30, True, "normal"),
 ])
@@ -134,7 +134,7 @@ def test_sustained_hrv_drop_is_flagged_by_the_seven_night_average():
 def test_rating_is_the_worse_of_last_night_and_the_average():
     assert _view("resting_hr", [52] * 6 + [57])["rating"] == "off"  # last night
     m = _view("resting_hr", [57] * 6 + [52])
-    assert m["rating"] == m["label"] == "off"  # the week, though last night is fine
+    assert m["rating"] == "off" and m["label"] == "normal"  # last night is in the band
 
 
 def test_average_needs_four_of_the_seven_nights():
@@ -142,13 +142,36 @@ def test_average_needs_four_of_the_seven_nights():
     assert _view("resting_hr", [57, 57, 57, 57])["average"] == 57
 
 
-@pytest.mark.parametrize("metric,value,label", [
-    ("sleep_duration", 60, "above normal"), ("resting_hr", 40, "below normal"),
-    ("sleep_duration", 54, "normal"), ("resting_hr", 50, "normal"),
+# Per metric: older nights, then the band as a tile shows it. None of the raw
+# band edges is a whole bpm / ms / score / minute.
+SHOWN = {
+    "sleep_duration": ([25170.0, 28830.0] * 11, 25200, 28860),  # 6:59.5-8:00.5
+    "sleep_score": ([69.6, 80.4] * 11, 70, 80),
+    "hrv_rmssd": ([55.4, 66.6] * 11, 55, 67),
+    "resting_hr": ([38.4, 41.3] * 11, 38, 41),
+}
+
+
+@pytest.mark.parametrize("metric", SHOWN)
+def test_band_edge_as_shown_is_normal(metric):
+    older, low, high = SHOWN[metric]
+    for edge in (low, high):
+        m = _view(metric, [edge] * 7, older)
+        assert (m["normal"]["low"], m["normal"]["high"]) == (low, high)
+        assert m["label"] == m["night_rating"] == m["average_rating"] == "normal"
+
+
+@pytest.mark.parametrize("metric,good,bad,word", [
+    ("sleep_duration", 32400, 21600, "off"), ("sleep_score", 90, 60, "off"),
+    ("hrv_rmssd", 80, 45, "off"), ("resting_hr", 35, 45, "off"),
+    ("sleep_score", 81, 69, "watch"), ("resting_hr", 37, 42, "watch"),
 ])
-def test_outside_the_band_on_the_better_side_is_said(metric, value, label):
-    m = _view(metric, [52] * 6 + [value])
-    assert m["label"] == label and m["rating"] == "normal"
+def test_outside_the_shown_band_says_good_or_bad(metric, good, bad, word):
+    older, low, high = SHOWN[metric]
+    usual = (low + high) / 2
+    m = _view(metric, [usual] * 6 + [good], older)
+    assert m["label"] == "good" and m["rating"] == "normal"
+    assert _view(metric, [usual] * 6 + [bad], older)["label"] == word
 
 
 def test_view_never_shows_an_older_night_as_last_night():
@@ -169,8 +192,8 @@ def test_garmin_hrv_status_does_not_set_the_light(status):
         {"night": TODAY.isoformat(), "metric": "hrv_rmssd", "value": 52, "value_text": None},
         {"night": TODAY.isoformat(), "metric": "hrv_status", "value": None, "value_text": status}]
     m = wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]
-    assert m["rating"] == "normal"
-    assert m["status"] == (None if status == "NONE" else status)
+    assert m["rating"] == m["label"] == "normal"
+    assert "status" not in m
 
 
 # ── Storage and sync ────────────────────────────────────────────────────────
@@ -361,7 +384,7 @@ def test_demo_nights_never_replace_real_ones():
 def test_hrv_status_without_a_value_gives_no_light():
     rows = [{"night": TODAY.isoformat(), "metric": "hrv_status", "value": None, "value_text": "BALANCED"}]
     m = wellness.recovery_view(rows, TODAY)["metrics"]["hrv_rmssd"]
-    assert m["value"] is None and m["rating"] is None and m["status"] == "BALANCED"
+    assert m["value"] is None and m["rating"] is None and m["label"] is None
 
 
 SLEEP = [7 * 3600, 8 * 3600] * 11
@@ -395,7 +418,7 @@ def test_three_bad_nights_move_the_trend(metric, older, usual, bad):
 
 @pytest.mark.parametrize("metric,older,usual,bad", [
     ("sleep_duration", SLEEP, 7.5 * 3600, 6 * 3600),
-    ("resting_hr", BASE, 52, 57),
+    ("resting_hr", BASE, 52, 58),
     ("hrv_rmssd", [55.0, 65.0] * 11, 60.0, 47.0),
 ])
 def test_three_moderately_bad_nights_change_the_headline(metric, older, usual, bad):
