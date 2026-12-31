@@ -14,6 +14,7 @@ Chosen on 2026-12-26 from three mockups of the Today tab (Instrument, Alpine edi
 6. **One language per screen.** UI in English; coach-written text follows the Content language setting and renders with `dir="auto"`.
 7. **Graphs stay.** Every trend graph the app has keeps its place, restyled to these tokens: a 2px line, a faint normal band, the last point solid, tap for date and value.
 8. **Thumb-sized.** Every tap target is at least `touch-min`.
+9. **A redesign loses nothing.** Every column, link and control a reworked screen had stays on the same view, or the PR lists it under "Moved or dropped".
 
 ## Colour
 
@@ -71,7 +72,7 @@ Things that make a UI look AI-generated, and what to do instead. QA blocks a PR 
 2. **Delete extra text.** No explanations, sub-labels or helper sentences the user does not need to act. If a screen reads like a paragraph, cut it.
 3. **Never nest modals.** No modal opened from a modal or sheet.
 4. **Plain copy.** No slogans, cute headings or invented phrasing. A button says exactly what it does ("Save", "Translate plan notes"), nothing more.
-5. **Critique, then delete more.** Before posting screenshots, look at each screen and remove one more element that is not needed. Say in the PR what you removed.
+5. **Critique, then delete more.** Before posting screenshots, look at each screen and remove one more element that is not needed. Say in the PR what you removed, or why nothing could go.
 6. **Badges are for exceptions.** A badge or pill only for something unusual the user must notice (WATCH, OFF, Missed). Never for a normal state or metadata.
 7. **No layout shift.** Reserve space for loading, hover, selected and error states, so nothing jumps when data arrives or a row is tapped.
 8. **Whole row is the target.** A tappable row is tappable across its full width, with a visible cue (chevron or similar) that does not depend on hover.
