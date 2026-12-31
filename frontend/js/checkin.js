@@ -96,10 +96,12 @@ async function makeCheckin(action) {
   if (checkinBusy) return;
   const request = checkinRequest;
   checkinConfirm = null;
+  // A button is for the check-in on screen, which may no longer be the due one.
+  const key = action === "generate" ? checkinShown.checkin.key : undefined;
   checkinBusy = true;
   paintCheckin();
   let data = null;
-  try { data = await checkinFetch("/api/checkin", "POST", { action }); } catch (e) { console.warn(e.message); }
+  try { data = await checkinFetch("/api/checkin", "POST", { action, key }); } catch (e) { console.warn(e.message); }
   if (request !== checkinRequest) return;  // another race now
   checkinBusy = false;
   if (data) return showCheckin(data);

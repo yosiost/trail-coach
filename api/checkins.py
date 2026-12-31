@@ -18,11 +18,12 @@ import threading
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from api import activity_types, language, llm, metrics as chat_metrics
 from api import chat as chat_mod
 from api import today as today_view
-from api.athlete_time import athlete_today
+from api.athlete_time import athlete_today, get_athlete_timezone_name
 from api.db import (
     delete_config_blob, delete_session, get_active_race_id, get_session, get_athlete_references, get_coach_notes,
     get_config_blob, insert_config_blob, replace_config_blob, set_config_blob,
@@ -222,25 +223,34 @@ def due(current: list[dict] | None, previous: list[dict] | None,
     week's fetch is failing (`current` is then the saved records) no new session
     check-in is offered, as its laps can't be fetched.
 
-    Today's session first, then the weekly brief on the day it is made, then
-    yesterday's session and last the older brief, both until a run is recorded
-    today."""
+    In Auto mode a week without a brief gets it first, so that a session done
+    before the app was opened doesn't take its place. Otherwise: today's
+    session, then the weekly brief on the day it is made, then yesterday's
+    session and last the older brief, both until a run is recorded today."""
     today = athlete_today()
     week_start = week_bounds(False)[0]
     yesterday = today - timedelta(days=1)
 
-    found = _session_item(today, current, previous, fetch_failed)
-    if found:
-        return found
-
     week_key = _key("week", week_start.isoformat())
     record = load(week_key)
     weekly = {"kind": "week", "key": week_key, "date": week_start.isoformat(), "record": record}
-    if record is None:
-        if previous is not None and (_week_rows(week_start)
-                                     or _week_rows(week_start - timedelta(days=7))):
-            return {**weekly, "previous": previous}
-    elif record.get("made_on") == today.isoformat():
+    to_make = (record is None and previous is not None
+               and bool(_week_rows(week_start) or _week_rows(week_start - timedelta(days=7))))
+    if to_make:
+        weekly.update(previous=previous, current=current, fetch_failed=fetch_failed)
+    # A brief being written stays on screen until it is done.
+    if (to_make and mode() == "auto" and calls_left()) \
+            or _lock_holder(get_config_blob(_LOCK_KEY)) == week_key:
+        return weekly
+
+    found = _session_item(today, current, previous, fetch_failed)
+    if found:
+        # With no call left to write it, today's brief stays rather than a limit message.
+        if (not found["record"] and record and record.get("text")
+                and record.get("made_on") == today.isoformat() and not calls_left()):
+            return weekly
+        return found
+    if to_make or (record and record.get("made_on") == today.isoformat()):
         return weekly
 
     run_today = any(a.get("date") == today.isoformat()
@@ -292,7 +302,33 @@ def _session_input(row: dict, activities: list[dict]) -> str | None:
     return "\n\n".join(blocks) if with_laps else None
 
 
-def _week_input(previous: list[dict]) -> str:
+def _so_far_line(row: dict, today: date, current: list[dict] | None, fetch_failed: bool) -> str:
+    """A session of this week, marked when its day is past or it is done."""
+    day = date.fromisoformat(row["date"])
+    if day > today or _is_rest(row):
+        state = ""
+    elif _done_activities(row, current):
+        state = "done: "
+    elif day == today:
+        state = ""
+    else:
+        # Without a successful fetch, an activity we don't have is not a miss.
+        state = "not known: " if current is None or fetch_failed else "missed: "
+    return f"- {state}{_planned_line(row)}"
+
+
+def _unplanned(rows: list[dict], current: list[dict] | None, start: date, today: date) -> list[str]:
+    """This week's activities that no planned session accounts for."""
+    planned = [a for r in rows if not _is_rest(r) for a in _done_activities(r, current)]
+    return [
+        f"- {_day_label(a['date'])}: {activity_types.label(a.get('type', ''))}, {a.get('distance_km')}km, "
+        f"{a.get('elev_gain_m')}m climbing, {a.get('duration_min')}min"
+        for a in sorted(current or [], key=lambda a: a.get("date", ""))
+        if start.isoformat() <= a.get("date", "") <= today.isoformat() and a not in planned
+    ]
+
+
+def _week_input(previous: list[dict], current: list[dict] | None, fetch_failed: bool) -> str:
     week_start, week_end = week_bounds(False)
     last_start = week_start - timedelta(days=7)
     last_end = week_start - timedelta(days=1)
@@ -317,7 +353,19 @@ def _week_input(previous: list[dict]) -> str:
         lines.append("- none planned")
     lines += ["", f"This week ({week_start:%b %d} to {week_end:%b %d})"]
     rows = _week_rows(week_start)
-    lines += [f"- {_planned_line(r)}" for r in rows] or ["- nothing planned yet"]
+    today = athlete_today()
+    earlier = [r for r in rows if r["date"] < today.isoformat()]
+    ahead = [r for r in rows if r["date"] >= today.isoformat()]
+    line = lambda r: _so_far_line(r, today, current, fetch_failed)
+    if today > week_start:
+        lines.append("Earlier this week")
+        lines += [line(r) for r in earlier] or ["- nothing planned"]
+        lines.append("Still ahead, from today")
+    lines += [line(r) for r in ahead] or ["- nothing planned yet"]
+    unplanned = _unplanned(rows, current, week_start, today)
+    if unplanned:
+        lines.append("Also recorded this week, not a planned session")
+        lines += unplanned
     if rows and rows[0].get("phase"):
         lines.append(f"Phase: {rows[0]['phase']}")
     return "\n".join(lines)
@@ -333,17 +381,37 @@ _WEEK_TASK = """Write the brief for the start of a training week.
 - 2 to 4 short sentences, never more: last week planned against done (km, climbing, key sessions hit or missed), then what this week holds and why.
 - You may end with at most one question."""
 
+_REST_OF_WEEK_TASK = """Write the brief for the rest of a training week that is already under way.
+- 2 to 4 short sentences, never more: last week planned against done (km, climbing, key sessions hit or missed), then what is still ahead from today and why.
+- Never call this the start of the week, and never describe an earlier day as still to come.
+- You may end with at most one question."""
+
+
+def _note_line(note: dict) -> str:
+    """A coach note with the athlete's date it was written on."""
+    written = datetime.fromisoformat(str(note["created_at"]))
+    local = written.astimezone(ZoneInfo(get_athlete_timezone_name()))
+    return f"- {local:%b %d %Y}: {note['content']}"
+
 
 def _messages(kind: str, data: str) -> list[dict]:
     about = [f"- {r['content']}" for r in get_athlete_references("athlete_profile")]
-    about += [f"- {n['content']}" for n in get_coach_notes(limit=5)]
+    notes = [_note_line(n) for n in get_coach_notes(limit=5)]
+    today = athlete_today()
+    if kind != "week":
+        task = _SESSION_TASK
+    else:
+        task = _WEEK_TASK if today == week_bounds(False)[0] else _REST_OF_WEEK_TASK
     system = "\n\n".join(filter(None, [
         "You are the athlete's trail-running coach. They read this on their phone.",
         chat_mod._methodology_block("coach"),
-        _WEEK_TASK if kind == "week" else _SESSION_TASK,
+        task,
+        f"Today is {today:%A %b %d %Y}.",
         "Plain text, no Markdown, no greeting, second person. Use only the data given and "
         "its dates.",
         "About the athlete:\n" + "\n".join(about) if about else "",
+        "Coach notes, each with the date it was written. Older notes are background, "
+        "not this week's news.\n" + "\n".join(notes) if notes else "",
         language.prompt_rule(),
     ]))
     return [{"role": "system", "content": system}, {"role": "user", "content": data}]
@@ -446,7 +514,7 @@ def _generate(item: dict, attempts: int, automatic: bool) -> str | None:
             return None  # made while this request was on its way
         # Without fresh activities, a remake uses what the last one was written from.
         if item["kind"] == "week" and "previous" in item:
-            data = _week_input(item["previous"])
+            data = _week_input(item["previous"], item["current"], item["fetch_failed"])
         elif item.get("activities"):
             data = _session_input(item["row"], item["activities"])
         else:
@@ -515,24 +583,53 @@ def _view(item: dict, limit: str | None = None) -> dict | None:
             "text": text, "notice": notice, "rewrites_left": calls_left(), "day_cap": DAY_CAP}
 
 
-def _refreshed(item: dict, current, previous) -> dict:
+def _refreshed(item: dict, current, previous, fetch_failed: bool) -> dict:
     """A stored item with its plan and activities read again, when they can
     still be found (otherwise the stored input is used)."""
     if item["kind"] == "week":
-        return item if previous is None else {**item, "previous": previous}
+        if previous is None:
+            return item
+        return {**item, "previous": previous, "current": current, "fetch_failed": fetch_failed}
     row, this_week = _session_row(date.fromisoformat(item["date"]))
     acts = _done_activities(row, current if this_week else previous) if row else []
     return {**item, "row": row, "activities": acts} if acts else item
 
 
+def _shown_item(key: str, current, previous, fetch_failed: bool) -> dict | None:
+    """The check-in under `key`, which is no longer the due one, if the tile can
+    still be showing it: this week's brief, or today's or yesterday's session."""
+    week = week_bounds(False)[0].isoformat()
+    if key == _key("week", week):
+        item = {"kind": "week", "key": key, "date": week, "record": load(key)}
+        if not item["record"]:
+            if previous is None:
+                return None
+            item.update(previous=previous, current=current, fetch_failed=fetch_failed)
+        return item
+    today = athlete_today()
+    for day in (today, today - timedelta(days=1)):
+        if key == _key("session", day.isoformat()):
+            return _session_item(day, current, previous, fetch_failed)
+    return None
+
+
 def run(action: str | None, current: list[dict] | None, previous: list[dict] | None,
-        fetch_failed: bool = False) -> dict | None:
+        fetch_failed: bool = False, key: str | None = None) -> dict | None:
     """Today's check-in. `action`: None only reads; "auto" (a Today load) makes
-    a due one in Auto mode; "generate" (a button) makes or remakes it."""
+    a due one in Auto mode; "generate" (a button) makes or remakes the one
+    under `key`, the check-in on screen."""
     setting = mode()
     if setting == "off":
         return None
     item = due(current, previous, fetch_failed)
+    if action == "generate" and key and (not item or item["key"] != key):
+        # What is due has moved on since the tile was drawn: the press is still for
+        # what it shows. An older key makes no call.
+        shown = _shown_item(key, current, previous, fetch_failed)
+        if shown:
+            item = shown
+        else:
+            action = None
     if not item:
         return None
     limit = None
@@ -542,7 +639,7 @@ def run(action: str | None, current: list[dict] | None, previous: list[dict] | N
         # A button press is one call.
         # Without laps a session check-in is rewritten from its stored input.
         if item["record"] and not (fetch_failed and item["kind"] == "session"):
-            item = _refreshed(item, current, previous)
+            item = _refreshed(item, current, previous, fetch_failed)
         limit = _generate(item, attempts=1, automatic=False)
     elif action == "auto" and setting == "auto" and not item["record"]:
         limit = _generate(item, attempts=AUTO_ATTEMPTS, automatic=True)

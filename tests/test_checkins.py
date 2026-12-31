@@ -271,6 +271,7 @@ def test_usage_is_logged_without_text(app, capsys):
 # ── C25: caps, the retry and the lock ────────────────────────────────────────
 
 def test_c25_twenty_rapid_loads_make_one_call(app):
+    _weekly_done(app)
     for _ in range(20):
         app.post()
     assert app.model.calls == 1
@@ -298,6 +299,7 @@ def test_c25_loads_at_the_same_moment_make_one_call(app):
 
 
 def test_c25_a_model_that_always_fails_is_called_twice_then_shows_the_error(app):
+    _weekly_done(app)
     app.model.fail = True
     for _ in range(20):
         view = app.post()
@@ -348,6 +350,7 @@ def test_c25_the_cap_holds_when_the_stored_check_in_is_lost(app, monkeypatch):
 
 
 def test_c25_a_crash_during_the_call_does_not_start_over(app, monkeypatch):
+    _weekly_done(app)
     def crash(*args):
         raise SystemExit  # not caught like a model error
     monkeypatch.setattr(checkins, "_call", crash)
@@ -530,3 +533,173 @@ def test_the_stored_check_in_is_the_trimmed_reply(app, monkeypatch):
     monkeypatch.setattr(llm, "completion", lambda *a, **k: SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content=long))], usage=None))
     assert app.post()["text"] == "One. Two. Three. Four. Six?"
+
+
+# ── C29: the weekly brief's day, and what it is told ─────────────────────────
+
+def _brief(app):
+    """(system prompt, data) of the last model call."""
+    messages = app.model.requests[-1][0]
+    return messages[0]["content"], messages[1]["content"]
+
+
+# Every row of #90: opened on, week start, last week's and this week's first days.
+@pytest.mark.parametrize("opened,week_start,last_from,this_week", [
+    (date(2025, 1, 12), "sunday", "Jan 05", "Jan 12 to Jan 18"),
+    (date(2025, 1, 13), "monday", "Jan 06", "Jan 13 to Jan 19"),
+])
+def test_c29_the_first_day_gets_a_start_of_week_brief(app, opened, week_start, last_from, this_week):
+    db.set_config_blob("week_start", week_start)
+    app.today, app.activities = opened, []
+    view = app.post()
+    assert (view["kind"], view["date"], view["state"]) == ("week", opened.isoformat(), "ready")
+    system, data = _brief(app)
+    assert "start of a training week" in system
+    assert f"Today is {opened:%A %b %d %Y}." in system
+    assert f"Last week ({last_from} to " in data and f"This week ({this_week})" in data
+    assert "Earlier this week" not in data
+
+
+def test_c29_a_missed_first_day_is_written_for_the_rest_of_the_week(app):
+    app.today, app.activities = date(2025, 1, 13), []
+    assert app.post()["kind"] == "week"
+    system, data = _brief(app)
+    assert "rest of a training week" in system and "start of a training week" not in system
+    earlier, ahead = data.split("Earlier this week")[1].split("Still ahead, from today")
+    assert "missed: Sunday Jan 12: Easy run" in earlier
+    assert "Monday Jan 13" in ahead and "Saturday Jan 18" in ahead and "Jan 12" not in ahead
+
+
+@pytest.mark.parametrize("opened,week_start", [(date(2025, 1, 12), "sunday"),
+                                               (date(2025, 1, 13), "monday")])
+def test_c29_a_run_that_morning_does_not_replace_the_brief(app, monkeypatch, opened, week_start):
+    db.set_config_blob("week_start", week_start)
+    # Make that day's session a key one.
+    day = opened.isoformat()
+    old = next(l for l in PLAN.splitlines() if day in l)
+    db.set_race_config_blob("plan_csv", PLAN.replace(old, f"W2,{day},Day,Build,Tempo,10,100,60,Z4,7,,quality"))
+    app.today, app.activities = opened, [act(day)]
+    assert app.post()["kind"] == "week"
+    assert f"done: {opened:%A %b %d}: Tempo" in _brief(app)[1]
+    view = app.post()  # the next open: the session check-in
+    assert (view["kind"], view["date"], view["state"]) == ("session", day, "ready")
+    assert app.model.calls == 2
+
+
+def test_c29_no_new_brief_once_made(app):
+    _weekly_done(app)
+    app.today, app.activities = date(2025, 1, 16), []
+    assert app.post() is None
+    assert app.model.calls == 0
+
+
+def test_c29_a_reload_while_the_brief_is_written_stays_on_the_brief(app):
+    app.model.delay = 1.0
+    server._refresh_cache_now()
+    current = server._activity_cache["this_week"]
+    first = threading.Thread(target=checkins.run, args=("auto", current, []))
+    first.start()
+    while app.model.calls == 0:
+        time.sleep(0.02)
+    view = checkins.run(None, current, [])
+    first.join()
+    assert (view["kind"], view["state"]) == ("week", "pending")
+
+
+def test_c29_on_demand_still_offers_the_session_first(app):
+    app.client.put("/api/checkin/mode", json={"mode": "on_demand"})
+    view = app.post()
+    assert (view["kind"], view["state"]) == ("session", "offer")
+
+
+@pytest.mark.parametrize("current,failed", [(None, True), ([], True), (None, False)])
+def test_c29_a_session_is_not_missed_when_activities_are_unknown(app, current, failed):
+    checkins.run("auto", current, [], failed)
+    data = _brief(app)[1].split("Earlier this week")[1]
+    assert "not known: Sunday Jan 12" in data and "missed" not in data
+
+
+def test_c29_coach_notes_carry_the_athletes_date(app):
+    app.client.put("/api/checkin/mode", json={"mode": "auto"})
+    db.add_coach_note("Hanukkah week, train around it.")
+    with db._conn() as conn:  # 23:00 UTC is already the next day in Israel
+        conn.execute("UPDATE coach_notes SET created_at = '2024-12-05T23:00:00+00:00'")
+    app.post()
+    system = _brief(app)[0]
+    assert "- Dec 06 2024: Hanukkah week, train around it." in system
+    assert "Older notes are background, not this week's news." in system
+
+
+def _press(app, key):
+    server._activity_cache.clear()
+    server._range_cache.clear()
+    return app.client.post("/api/checkin", json={"action": "generate", "key": key}).get_json()["checkin"]
+
+
+def _key_session_on_the_first_day(app):
+    db.set_race_config_blob("plan_csv", PLAN.replace("Easy run,8,100,50,Z2,3,,easy\nW2,2025-01-13",
+                                                     "Tempo,8,100,50,Z4,7,,quality\nW2,2025-01-13"))
+    app.today, app.activities = date(2025, 1, 12), [act("2025-01-12")]
+
+
+def test_c29_rewrite_on_the_brief_rewrites_the_brief(app):
+    _key_session_on_the_first_day(app)
+    brief = app.post()
+    view = _press(app, brief["key"])
+    assert (view["kind"], view["key"], view["text"]) == ("week", brief["key"], "Check-in number 2.")
+    assert "start of a training week" in _brief(app)[0]
+    # Both calls are used: the brief stays, not a limit message in its place.
+    view = app.post()
+    assert (view["kind"], view["state"], view["text"]) == ("week", "ready", "Check-in number 2.")
+    assert app.model.calls == 2
+
+
+def test_c29_a_retried_brief_is_not_replaced_by_a_limit(app, monkeypatch):
+    _key_session_on_the_first_day(app)
+    calls = []
+
+    def once_broken(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("model down")
+        return app.model(*args, **kwargs)
+
+    monkeypatch.setattr(llm, "completion", once_broken)
+    assert app.post()["state"] == "ready"
+    view = app.post()
+    assert (view["kind"], view["state"], view["notice"]) == ("week", "ready", None)
+
+
+@pytest.mark.parametrize("key", ["checkin:0:week:2025-01-12", "checkin:{race}:week:2025-01-05",
+                                 "checkin:{race}:session:2025-01-12", "nonsense"])
+def test_c29_a_press_on_an_old_check_in_makes_no_call(app, key):
+    _weekly_done(app)
+    _press(app, key.format(race=db.get_active_race_id()))
+    assert app.model.calls == 0
+
+
+def test_c29_get_check_in_on_the_offered_brief_makes_the_brief(app):
+    app.client.put("/api/checkin/mode", json={"mode": "on_demand"})
+    app.today, app.activities = date(2025, 1, 13), []
+    offer = app.post()
+    assert (offer["kind"], offer["state"]) == ("week", "offer")
+    app.today, app.activities = date(2025, 1, 16), [act("2025-01-16")]  # a session is due now
+    view = _press(app, offer["key"])
+    assert (view["kind"], view["state"]) == ("week", "ready")
+
+
+@pytest.mark.parametrize("day,opened", [("2025-01-12", date(2025, 1, 12)),
+                                        ("2025-01-12", date(2025, 1, 13))])
+def test_c29_the_brief_is_told_about_unplanned_activities(app, day, opened):
+    db.set_race_config_blob("plan_csv", PLAN.replace("W2,2025-01-12,Sun,Build,Easy run,8,100,50,Z2,3,,easy\n", ""))
+    app.today, app.activities = opened, [act(day, km=21)]
+    app.post()
+    data = _brief(app)[1]
+    assert "Also recorded this week, not a planned session\n- Sunday Jan 12: Running, 21km" in data
+
+
+def test_c29_a_planned_session_is_not_listed_as_unplanned(app):
+    app.today, app.activities = date(2025, 1, 13), [act("2025-01-12")]
+    app.post()
+    data = _brief(app)[1]
+    assert "done: Sunday Jan 12" in data and "Also recorded" not in data
