@@ -245,6 +245,10 @@ def due(current: list[dict] | None, previous: list[dict] | None,
 
     found = _session_item(today, current, previous, fetch_failed)
     if found:
+        # With no call left to write it, today's brief stays rather than a limit message.
+        if (not found["record"] and record and record.get("text")
+                and record.get("made_on") == today.isoformat() and not calls_left()):
+            return weekly
         return found
     if to_make or (record and record.get("made_on") == today.isoformat()):
         return weekly
@@ -313,6 +317,17 @@ def _so_far_line(row: dict, today: date, current: list[dict] | None, fetch_faile
     return f"- {state}{_planned_line(row)}"
 
 
+def _unplanned(rows: list[dict], current: list[dict] | None, start: date, today: date) -> list[str]:
+    """This week's activities that no planned session accounts for."""
+    planned = [a for r in rows if not _is_rest(r) for a in _done_activities(r, current)]
+    return [
+        f"- {_day_label(a['date'])}: {activity_types.label(a.get('type', ''))}, {a.get('distance_km')}km, "
+        f"{a.get('elev_gain_m')}m climbing, {a.get('duration_min')}min"
+        for a in sorted(current or [], key=lambda a: a.get("date", ""))
+        if start.isoformat() <= a.get("date", "") <= today.isoformat() and a not in planned
+    ]
+
+
 def _week_input(previous: list[dict], current: list[dict] | None, fetch_failed: bool) -> str:
     week_start, week_end = week_bounds(False)
     last_start = week_start - timedelta(days=7)
@@ -347,6 +362,10 @@ def _week_input(previous: list[dict], current: list[dict] | None, fetch_failed: 
         lines += [line(r) for r in earlier] or ["- nothing planned"]
         lines.append("Still ahead, from today")
     lines += [line(r) for r in ahead] or ["- nothing planned yet"]
+    unplanned = _unplanned(rows, current, week_start, today)
+    if unplanned:
+        lines.append("Also recorded this week, not a planned session")
+        lines += unplanned
     if rows and rows[0].get("phase"):
         lines.append(f"Phase: {rows[0]['phase']}")
     return "\n".join(lines)
@@ -576,14 +595,41 @@ def _refreshed(item: dict, current, previous, fetch_failed: bool) -> dict:
     return {**item, "row": row, "activities": acts} if acts else item
 
 
+def _shown_item(key: str, current, previous, fetch_failed: bool) -> dict | None:
+    """The check-in under `key`, which is no longer the due one, if the tile can
+    still be showing it: this week's brief, or today's or yesterday's session."""
+    week = week_bounds(False)[0].isoformat()
+    if key == _key("week", week):
+        item = {"kind": "week", "key": key, "date": week, "record": load(key)}
+        if not item["record"]:
+            if previous is None:
+                return None
+            item.update(previous=previous, current=current, fetch_failed=fetch_failed)
+        return item
+    today = athlete_today()
+    for day in (today, today - timedelta(days=1)):
+        if key == _key("session", day.isoformat()):
+            return _session_item(day, current, previous, fetch_failed)
+    return None
+
+
 def run(action: str | None, current: list[dict] | None, previous: list[dict] | None,
-        fetch_failed: bool = False) -> dict | None:
+        fetch_failed: bool = False, key: str | None = None) -> dict | None:
     """Today's check-in. `action`: None only reads; "auto" (a Today load) makes
-    a due one in Auto mode; "generate" (a button) makes or remakes it."""
+    a due one in Auto mode; "generate" (a button) makes or remakes the one
+    under `key`, the check-in on screen."""
     setting = mode()
     if setting == "off":
         return None
     item = due(current, previous, fetch_failed)
+    if action == "generate" and key and (not item or item["key"] != key):
+        # What is due has moved on since the tile was drawn: the press is still for
+        # what it shows. An older key makes no call.
+        shown = _shown_item(key, current, previous, fetch_failed)
+        if shown:
+            item = shown
+        else:
+            action = None
     if not item:
         return None
     limit = None

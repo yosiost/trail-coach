@@ -417,11 +417,11 @@ def _checkin_activities() -> tuple[list[dict] | None, list[dict] | None, bool]:
     return current, None if err else previous, failed
 
 
-def _checkin_response(action: str | None):
+def _checkin_response(action: str | None, key: str | None = None):
     try:
         view = None
         if checkins.mode() != "off" and activity_source() != "none":
-            view = checkins.run(action, *_checkin_activities())
+            view = checkins.run(action, *_checkin_activities(), key=key)
         return jsonify({"checkin": view, "today": athlete_today().isoformat()})
     except Exception as e:
         logging.exception("check-in failed: %s", e)
@@ -438,12 +438,13 @@ def checkin_get():
 @app.post("/api/checkin")
 @login_required
 def checkin_make():
-    """"auto" on a Today load, "generate" on a button. The model call caps live
-    in api/checkins.py."""
-    action = (request.get_json(silent=True) or {}).get("action")
+    """"auto" on a Today load, "generate" on a button, with the key of the
+    check-in it is on. The model call caps live in api/checkins.py."""
+    body = request.get_json(silent=True) or {}
+    action, key = body.get("action"), body.get("key")
     if action not in ("auto", "generate"):
         return jsonify({"error": "action must be auto or generate"}), 400
-    return _checkin_response(action)
+    return _checkin_response(action, key if isinstance(key, str) else None)
 
 
 @app.post("/api/checkin/chat")

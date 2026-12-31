@@ -363,7 +363,7 @@ def test_rewrite_asks_first_and_stops_at_the_cap(open_app):
     tile.get_by_role("button", name="Rewrite").click()
     tile.get_by_role("button", name="Rewrite").click()
     tile.get_by_text("The new text.").wait_for()
-    assert posts == [{"action": "generate"}]
+    assert posts == [{"action": "generate", "key": "k"}]
     assert tile.get_by_role("button", name="Rewrite").is_disabled()
     assert tile.get_by_text("No rewrites left today").is_visible()
     assert errors == []
