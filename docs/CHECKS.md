@@ -26,6 +26,7 @@ When Yosi finds a bug, the PR that fixes it adds a line here, so it can't come b
 - **C26** The line under "Good to go." never says nothing is worse than normal while a tile shows Watch or Off (#81). `[auto]` `tests/test_today.py::test_line_under_good_to_go`
 
 - **C28** A failed Garmin or Strava fetch never turns a done session into not done; the last saved activities are shown with their time. A session with no saved activity is unknown, never missed. `[auto]` `tests/test_activity_log.py`
+- **C29** The weekly brief is made on the athlete's first day of the week; a later one covers only the rest of the week. The model is told today's date and the date of each coach note (#90). `[auto]` `tests/test_checkins.py::test_c29_*`
 
 ## Week
 - **C10** Default view is the table: Day, Session, Planned, Actual, HR, with planned and actual visibly different. `[auto]` `tests/browser/test_ui.py::test_c10_week_table_columns`
